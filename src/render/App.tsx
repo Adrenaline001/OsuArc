@@ -41,9 +41,18 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    void checkForUpdates();
-    const interval = window.setInterval(() => { void checkForUpdates(); }, 6 * 60 * 60 * 1000);
-    return () => window.clearInterval(interval);
+    const run = () => { void checkForUpdates(); };
+    run();
+    const interval = window.setInterval(run, 30 * 60 * 1000);
+    const onFocus = () => run();
+    const onVisibility = () => { if (document.visibilityState === "visible") run(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [checkForUpdates]);
 
   const updateAvailable = updateState.phase === "available" && !!updateState.info?.updateAvailable;

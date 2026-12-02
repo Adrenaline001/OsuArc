@@ -40,7 +40,7 @@ export const useUpdater = () => {
   }, []);
 
   const check = useCallback(async () => {
-    if (busyRef.current) return state;
+    if (busyRef.current) return;
     busyRef.current = true;
     setState({ ...initialState, phase: "checking", message: "Checking GitHub Releases…" });
     try {
@@ -75,7 +75,7 @@ export const useUpdater = () => {
     } finally {
       busyRef.current = false;
     }
-  }, [state]);
+  }, []);
 
   const downloadAndInstall = useCallback(async () => {
     if (busyRef.current) return;
