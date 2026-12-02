@@ -194,7 +194,7 @@ export const Updates = () => {
             </div>
             <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
               <p className={labelClass}>Update source</p>
-              <p className="mt-2 break-all text-xs font-semibold text-white">Adrenaline001 / osuarc</p>
+              <p className="mt-2 break-all text-xs font-semibold text-white">Adrenaline001 / OsuArc</p>
               <p className="mt-1 text-[11px] text-slate-500">Public releases, checked securely over HTTPS.</p>
             </div>
           </div>

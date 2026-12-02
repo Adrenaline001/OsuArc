@@ -17,6 +17,7 @@ import { FarmFinder } from "./pages/FarmFinder";
 import { Updates } from "./pages/Updates";
 import React from "react";
 import { useSettings } from "./context/SettingsProvider";
+import { useUpdater } from "./hooks/useUpdater";
 
 const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
@@ -30,6 +31,7 @@ const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 const App = () => {
   const [version, setVersion] = useState("1.0.0")
   const { settings } = useSettings();
+  const { state: updateState, check: checkForUpdates } = useUpdater();
 
   useEffect(() => {
     window.electron.getVersion().then(version => {
@@ -38,11 +40,19 @@ const App = () => {
     window.electron.listenForErrors((error) => toast.error(error))
   }, []);
 
+  useEffect(() => {
+    void checkForUpdates();
+    const interval = window.setInterval(() => { void checkForUpdates(); }, 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [checkForUpdates]);
+
+  const updateAvailable = updateState.phase === "available" && !!updateState.info?.updateAvailable;
+
   return (
     <HashRouter>
       <div className="flex w-screen h-screen overflow-hidden app-shell text-slate-100 dark:text-slate-100">
         <div id="modal" className="absolute inset-0 bg-black/50 z-50 flex items-center justify-center hidden backdrop-blur-md" />
-        <Menu version={version} />
+        <Menu version={version} updateAvailable={updateAvailable} updateVersion={updateState.info?.latestVersion} />
         <main className="flex-1 min-w-0 h-screen overflow-y-auto overflow-x-hidden relative">
           <div className="app-bg-glow pointer-events-none absolute inset-0" />
           <div className="relative px-6 lg:px-8 py-6 max-w-[1600px] mx-auto">

@@ -1,4 +1,4 @@
-﻿AI_IMPLEMENT.md
+AI_IMPLEMENT.md
 .env
 .env.*
 !.env.example
@@ -7,3 +7,7 @@ out/
 .webpack/
 node_modules/
 *.log
+
+Songs/
+Skins/
+bbd-temp/

@@ -483,7 +483,7 @@ export const SettingsPage = () => {
                   <li>Create a key with any name, then copy its 40-character hexadecimal value.</li>
                   <li>
                     Paste it into <span className="font-semibold text-white">Legacy API key</span> below. Leave the
-                    username blank to use <span className="font-mono text-white">Adrenaline_2k</span> from your osu! config.
+                    username blank to use your username from your osu! config.
                   </li>
                   <li>
                     Click <span className="font-semibold text-white">Save profile settings</span>, then go Home and click
@@ -512,7 +512,7 @@ export const SettingsPage = () => {
                   value={usernameDraft}
                   onChange={(event) => setUsernameDraft(event.target.value)}
                   aria-label="osu! username"
-                  placeholder="Adrenaline_2k"
+                  placeholder="osu! username"
                   className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none transition focus:border-[rgba(244,114,182,0.45)]"
                 />
               </label>
