@@ -170,7 +170,7 @@ const isPopular = (set: FarmSet): boolean => popularityScore(set) >= POPULAR_THR
 
 const baseDifficulty = (set: FarmSet): FarmDifficulty | undefined => set.difficulties[0];
 
-const matchesFarmType = (set: FarmSet, id: FarmTypeId): boolean => {
+export const matchesFarmType = (set: FarmSet, id: FarmTypeId): boolean => {
   if (id === "mostPlayed") return isPopular(set);
   const resolved = resolvedTypeSets.get(id);
   if (resolved && resolved.size > 0) return resolved.has(set.setId);
@@ -287,6 +287,10 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
   const selectedTypes = new Set(options.types);
   const out: FarmRecommendation[] = [];
 
+  type Rec = FarmRecommendation & { _typeMatched: boolean };
+  const matched: Rec[] = [];
+  const unmatched: Rec[] = [];
+
   for (const set of index.sets) {
     const pp = set.pp[key];
     if (!Number.isFinite(pp)) continue;
@@ -294,9 +298,7 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
     const difficulty = baseDifficulty(set);
     if (!difficulty) continue;
 
-    if (selectedTypes.size && !options.types.some((id) => matchesFarmType(set, id))) {
-      continue;
-    }
+    const typeMatched = !selectedTypes.size || options.types.some((id) => matchesFarmType(set, id));
 
     if (!inRange(pp, options.minPp, options.maxPp)) continue;
 
@@ -324,31 +326,41 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
       const option = FARM_TYPE_OPTIONS.find((candidate) => candidate.id === id);
       if (option) reasons.push(option.label);
     }
+    if (!typeMatched && selectedTypes.size) reasons.push("More picks");
     if (isPopular(set)) reasons.push("Popular maps");
     if (ppPerMin >= 8) reasons.push("Fast PP/min");
     if (fit >= 90) reasons.push("Near your PP");
     const uniqueReasons = Array.from(new Set(reasons)).slice(0, 3);
     if (!uniqueReasons.length) uniqueReasons.push("Farm index pick");
 
-    out.push({
+    const rec: Rec = {
       set,
       difficulty,
       pp: round(pp),
       ppPerMin: round(ppPerMin),
       fit: round(fit),
       reasons: uniqueReasons,
-    });
+      _typeMatched: typeMatched,
+    };
+    (typeMatched ? matched : unmatched).push(rec);
   }
+
+  const strip = (items: Rec[]): FarmRecommendation[] => items.map(({ _typeMatched, ...item }) => item);
 
   if (options.sort === "random") {
-    return seededShuffle(out, options.randomSeed ?? 1);
+    const shuffledMatched = seededShuffle(matched, options.randomSeed ?? 1);
+    const shuffledUnmatched = selectedTypes.size ? seededShuffle(unmatched, (options.randomSeed ?? 1) + 17) : [];
+    return strip([...shuffledMatched, ...shuffledUnmatched]);
   }
 
-  const comparators: Record<Exclude<FarmSort, "random">, (a: FarmRecommendation, b: FarmRecommendation) => number> = {
+  const comparators: Record<Exclude<FarmSort, "random">, (a: Rec, b: Rec) => number> = {
     fit: (a, b) => b.fit - a.fit || b.ppPerMin - a.ppPerMin,
     pp: (a, b) => b.pp - a.pp,
     ppPerMin: (a, b) => b.ppPerMin - a.ppPerMin,
     newest: (a, b) => b.set.approvedDate - a.set.approvedDate,
   };
-  return out.sort(comparators[options.sort] || comparators.fit);
+  const cmp = comparators[options.sort] || comparators.fit;
+  matched.sort(cmp);
+  if (selectedTypes.size) unmatched.sort(cmp);
+  return strip([...matched, ...unmatched]);
 };

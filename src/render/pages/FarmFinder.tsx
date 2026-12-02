@@ -6,6 +6,7 @@ import { useVideoMode, useVideoModes, VideoModeCardControl } from "../components
 import { useBeatmapSetVideos } from "../hooks/useBeatmapSetVideos";
 import {
   adjustedStats,
+  matchesFarmType,
   allTagsForSet,
   FARM_MODS,
   FARM_TYPE_OPTIONS,
@@ -440,6 +441,11 @@ export const FarmFinder = () => {
         .join(" + ")
     : "any type";
   const sourceLabel = mapSource === "owned" ? "Owned" : mapSource === "missing" ? "Not owned" : "All maps";
+  const strictTypeCount = useMemo(() => {
+    if (!farmTypes.length) return visibleRecommendations.length;
+    const selected = farmTypes.filter((id) => FARM_TYPE_OPTIONS.some((o) => o.id === id)) as FarmTypeId[];
+    return visibleRecommendations.filter((item) => selected.some((id) => matchesFarmType(item.set, id))).length;
+  }, [farmTypes, visibleRecommendations]);
 
   const modPickerPortal = modPickerOpen
     ? createPortal(
@@ -805,6 +811,11 @@ export const FarmFinder = () => {
           </div>
         </div>
 
+        {farmTypes.length > 0 && strictTypeCount < visibleRecommendations.length && (
+          <div className="mb-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-4 py-2.5 text-xs text-amber-100/90">
+            Showing <span className="font-semibold text-amber-200">{strictTypeCount}</span> strict {typeLabel.toLowerCase()} matches first, then <span className="font-semibold text-white">{visibleRecommendations.length - strictTypeCount}</span> more maps that match your other filters so you have more pages to browse.
+          </div>
+        )}
         {!farmIndexReady && !farmIndexError ? (
           <section data-farm-skeleton-section aria-busy="true" className="space-y-4">
             <div role="status" className="flex items-center gap-2 font-mono text-[11px] text-slate-400">

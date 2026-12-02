@@ -9,6 +9,18 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.1.7",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "Farm Finder",
+        changes: [
+          "Category filters now show strict category matches first and fill remaining pages with other maps that match your active filters, so you get more pages to browse.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.1.3",
     date: Date.parse("2026-12-02T00:00:00Z"),
     changes: [
