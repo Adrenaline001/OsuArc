@@ -89,6 +89,7 @@
     "css-loader": "^5.0.0",
     "dotenv": "^10.0.0",
     "electron": "13.3.0",
+    "electron-builder": "^24.13.3",
     "electron-icon-builder": "^2.0.1",
     "eslint": "^7.6.0",
     "eslint-import-resolver-typescript": "^2.4.0",
@@ -153,5 +154,44 @@
     "username": "^6.0.0",
     "utf8-string-bytes": "^1.0.3",
     "uuid": "^8.3.2"
+  },
+  "build": {
+    "appId": "com.osuarc.app",
+    "productName": "OsuArc",
+    "directories": {
+      "output": "out/nsis"
+    },
+    "files": [
+      ".webpack/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "src/assets/farm-index.json",
+        "to": "farm-index.json"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/render/assets/osuarc.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "allowElevation": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "OsuArc",
+      "artifactName": "OsuArc-Setup-.exe",
+      "uninstallDisplayName": "OsuArc"
+    }
   }
 }
