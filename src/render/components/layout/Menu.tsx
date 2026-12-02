@@ -52,21 +52,23 @@ export const Menu = ({ version, updateAvailable, updateVersion }: PropTypes) => 
             <div className="font-bold text-[17px] text-white leading-[1.2] tracking-tight">OsuArc</div>
             <div className="mt-1.5 flex items-center gap-2">
               <span className="text-xs text-cyan-300/70 font-medium">v{version}</span>
-                            {updateAvailable && (
-                <Link
-                  to="/updates"
-                  aria-label={updateVersion ? `Update available: v${updateVersion}` : "Update available"}
-                  title={updateVersion ? `Update available: v${updateVersion}` : "Update available"}
-                  className={`relative inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold tracking-wide transition-all animate-pulse ${
-                    pathname === "/updates"
-                      ? "border-emerald-300/50 bg-emerald-400/20 text-white shadow-[0_0_16px_rgba(52,211,153,.28)]"
-                      : "border-emerald-300/35 bg-emerald-400/12 text-emerald-100 hover:border-emerald-300/55 hover:bg-emerald-400/20"
-                  }`}
-                >
-                  <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,.95)]" />
-                  <span className="text-[11px] leading-none">⬆</span> New update
-                </Link>
-              )}
+                                          <Link
+                to="/updates"
+                aria-label={updateAvailable ? (updateVersion ? `Update available: v${updateVersion}` : "Update available") : "Updates"}
+                title={updateAvailable ? (updateVersion ? `Update available: v${updateVersion}` : "Update available") : "Check for updates"}
+                className={`relative inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold tracking-wide transition-all ${
+                  updateAvailable
+                    ? (pathname === "/updates"
+                      ? "border-emerald-300/50 bg-emerald-400/20 text-white shadow-[0_0_16px_rgba(52,211,153,.28)] animate-pulse"
+                      : "border-emerald-300/35 bg-emerald-400/12 text-emerald-100 hover:border-emerald-300/55 hover:bg-emerald-400/20 animate-pulse")
+                    : (pathname === "/updates"
+                      ? "border-cyan-300/40 bg-cyan-400/15 text-white shadow-[0_0_14px_rgba(34,211,238,.2)]"
+                      : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-cyan-300/30 hover:text-white")
+                }`}
+              >
+                {updateAvailable && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,.95)]" />}
+                <span className="text-[11px] leading-none">{updateAvailable ? "⬆" : "↻"}</span> {updateAvailable ? "New update" : "Updates"}
+              </Link>
             </div>
           </div>
         </div>
