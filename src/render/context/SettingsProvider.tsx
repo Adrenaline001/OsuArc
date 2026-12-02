@@ -1,0 +1,275 @@
+import { debounce } from 'lodash';
+import React, {
+  useState, createContext, useEffect, PropsWithChildren, useContext,
+} from 'react';
+
+export type AccentColor = "blue" | "pink" | "green" | "purple" | "orange" | "cyan" | "rose";
+export type UiStyle =
+  | "neon"
+  | "aurora"
+  | "glass"
+  | "midnight"
+  | "ocean"
+  | "violet"
+  | "ember"
+  | "forest"
+  | "mono"
+  | "contrast"
+  | "minimal"
+  | "default";
+export type FontScale = "sm" | "md" | "lg";
+
+interface UiPreferences {
+  accent: AccentColor;
+  uiStyle: UiStyle;
+  compactMode: boolean;
+  animations: boolean;
+  fontScale: FontScale;
+  sharpCorners: boolean;
+  showCollectorSkins: boolean;
+}
+
+interface SettingsObject {
+  darkMode: boolean;
+  path: string;
+  altPath: string;
+  altPathEnabled: boolean;
+  beatmapSetCount: number;
+  maxConcurrentDownloads: number;
+  validPath: boolean;
+  autoTransfer: boolean;
+  windowWidth: number;
+  windowHeight: number;
+  osuApiKey: string;
+  osuUsername: string;
+  ui: UiPreferences;
+}
+
+export interface Settings {
+  settings: SettingsObject
+
+  toggleDarkMode: (on?: boolean) => void
+  setPath: (path: string) => void;
+  setAltPathEnabled: (enabled: boolean) => void;
+  setAltPath: (path: string) => void;
+  setMaxConcurrentDownloads: (number: number) => void;
+  setAccent: (accent: AccentColor) => void;
+  setUiStyle: (style: UiStyle) => void;
+  setCompactMode: (enabled: boolean) => void;
+  setAnimations: (enabled: boolean) => void;
+  setFontScale: (scale: FontScale) => void;
+  setSharpCorners: (enabled: boolean) => void;
+  setShowCollectorSkins: (enabled: boolean) => void;
+  setWindowResolution: (width: number, height: number) => Promise<void>;
+  setOsuApiKey: (key: string) => Promise<void>;
+  setOsuUsername: (username: string) => Promise<void>;
+  logoutOsuAccount: () => Promise<void>;
+}
+
+const defaultUi: UiPreferences = {
+  accent: "cyan",
+  uiStyle: "neon",
+  compactMode: false,
+  animations: true,
+  fontScale: "md",
+  sharpCorners: false,
+  showCollectorSkins: false,
+};
+
+const UI_PREFS_KEY = "bbd-ui-preferences";
+
+const loadUiPreferences = (): UiPreferences => {
+  try {
+    const raw = localStorage.getItem(UI_PREFS_KEY);
+    if (!raw) return defaultUi;
+    const parsed = JSON.parse(raw) as Partial<UiPreferences>;
+    return { ...defaultUi, ...parsed };
+  } catch {
+    return defaultUi;
+  }
+};
+
+const applyUiPreferences = (ui: UiPreferences) => {
+  const root = document.documentElement;
+  root.dataset.accent = ui.accent;
+  root.dataset.uiStyle = ui.uiStyle;
+  root.dataset.font = ui.fontScale;
+  root.classList.toggle("compact-ui", ui.compactMode);
+  root.classList.toggle("reduce-motion", !ui.animations);
+  root.classList.toggle("sharp-corners", ui.sharpCorners);
+};
+
+const defaultContext: Settings = {
+  settings: {
+    darkMode: true,
+    path: "",
+    altPath: "",
+    altPathEnabled: false,
+    beatmapSetCount: 0,
+    maxConcurrentDownloads: 5,
+    validPath: false,
+    autoTransfer: false,
+    windowWidth: 1600,
+    windowHeight: 1200,
+    osuApiKey: "",
+    osuUsername: "",
+    ui: defaultUi,
+  },
+
+  toggleDarkMode: () => null,
+  setPath: () => null,
+  setAltPathEnabled: () => null,
+  setAltPath: () => null,
+  setMaxConcurrentDownloads: () => null,
+  setAccent: () => null,
+  setUiStyle: () => null,
+  setCompactMode: () => null,
+  setAnimations: () => null,
+  setFontScale: () => null,
+  setSharpCorners: () => null,
+  setShowCollectorSkins: () => null,
+  setWindowResolution: async () => {},
+  setOsuApiKey: async () => {},
+  setOsuUsername: async () => {},
+  logoutOsuAccount: async () => {},
+};
+
+export const SettingsContext = createContext<Settings>(defaultContext);
+
+const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
+  const [settings, setSettings] = useState(() => ({ ...defaultContext.settings, ui: loadUiPreferences() }))
+
+  useEffect(() => {
+    applyUiPreferences(settings.ui);
+  }, [settings.ui]);
+
+  useEffect(() => {
+    window.electron.getSettings().then((res) => {
+      setSettings(prev => {
+        const next = {
+          ...prev,
+          darkMode: res.darkMode as boolean ?? true,
+          path: res.path as string ?? "",
+          altPath: res.altPath as string ?? "",
+          altPathEnabled: res.altPathEnabled as boolean ?? false,
+          beatmapSetCount: res.sets as number ?? 0,
+          maxConcurrentDownloads: Math.max(1, Math.min(6, Number(res.maxConcurrentDownloads) || 3)),
+          validPath: res.validPath as boolean ?? false,
+          autoTransfer: res.autoTransfer as boolean ?? false,
+          windowWidth: res.windowWidth as number ?? 1600,
+          windowHeight: res.windowHeight as number ?? 1200,
+          osuApiKey: res.osuApiKey as string ?? "",
+          osuUsername: res.osuUsername as string ?? "",
+        };
+        document.documentElement.classList.toggle('dark', next.darkMode);
+        return next;
+      })
+    })
+  }, []);
+
+  const toggleDarkMode = (on?: boolean) => {
+    let newValue = !settings.darkMode
+    if (on !== undefined) newValue = on
+    document.documentElement.classList.toggle('dark', newValue)
+    window.electron.setSetting("darkMode", newValue)
+    setSettings(prev => ({ ...prev, darkMode: newValue }))
+  };
+
+  const handleSetPath = async (path: string) => {
+    const [validPath, beatmapSetCount] = await window.electron.setSetting("path", path)
+    setSettings(prev => ({
+      ...prev,
+      path,
+      validPath,
+      beatmapSetCount
+    }))
+  }
+
+  const handleSetAltPath = async (path: string) => {
+    const beatmapSetCount = await window.electron.setSetting("altPath", path)
+    setSettings(prev => ({
+      ...prev,
+      altPath: path,
+      beatmapSetCount
+    }))
+  }
+
+  const handleSetAltPathEnabled = async (enabled: boolean) => {
+    const beatmapSetCount = await window.electron.setSetting("altPathEnabled", enabled)
+    setSettings(prev => ({
+      ...prev,
+      altPathEnabled: enabled,
+      beatmapSetCount
+    }))
+  }
+
+  const debouncedSetMaxConcurrentDownloads = debounce((value: number) => window.electron.setSetting("maxConcurrentDownloads", value), 500)
+
+  const handleSetMaxConcurrentDownloads = (number: number) => {
+    debouncedSetMaxConcurrentDownloads(number)
+    setSettings(prev => ({
+      ...prev,
+      maxConcurrentDownloads: number
+    }))
+  }
+
+  const handleSetWindowResolution = async (width: number, height: number) => {
+    const res = await window.electron.setWindowSize(width, height);
+    if (!res?.ok) throw new Error(res?.message || "Could not change the program resolution.");
+    setSettings(prev => ({ ...prev, windowWidth: width, windowHeight: height }));
+  };
+
+  const handleSetOsuApiKey = async (key: string) => {
+    await window.electron.setSetting("osuApiKey", key.trim());
+    setSettings((prev) => ({ ...prev, osuApiKey: key.trim() }));
+  };
+
+  const handleSetOsuUsername = async (username: string) => {
+    await window.electron.setSetting("osuUsername", username.trim());
+    setSettings((prev) => ({ ...prev, osuUsername: username.trim() }));
+  };
+
+  const handleLogoutOsuAccount = async () => {
+    await window.electron.clearOsuAccount();
+    localStorage.removeItem("osu-profile-pp-history");
+    setSettings((prev) => ({ ...prev, osuApiKey: "", osuUsername: "" }));
+  };
+
+  const updateUi = (patch: Partial<UiPreferences>) => {
+    setSettings(prev => {
+      const ui = { ...prev.ui, ...patch };
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify(ui));
+      return { ...prev, ui };
+    });
+  };
+
+  return (
+    <SettingsContext.Provider
+      value={{
+        settings,
+        toggleDarkMode,
+        setPath: handleSetPath,
+        setAltPathEnabled: handleSetAltPathEnabled,
+        setAltPath: handleSetAltPath,
+        setMaxConcurrentDownloads: handleSetMaxConcurrentDownloads,
+        setAccent: (accent) => updateUi({ accent }),
+        setUiStyle: (uiStyle) => updateUi({ uiStyle }),
+        setCompactMode: (compactMode) => updateUi({ compactMode }),
+        setAnimations: (animations) => updateUi({ animations }),
+        setFontScale: (fontScale) => updateUi({ fontScale }),
+        setSharpCorners: (sharpCorners) => updateUi({ sharpCorners }),
+        setShowCollectorSkins: (showCollectorSkins) => updateUi({ showCollectorSkins }),
+        setWindowResolution: handleSetWindowResolution,
+        setOsuApiKey: handleSetOsuApiKey,
+        setOsuUsername: handleSetOsuUsername,
+        logoutOsuAccount: handleLogoutOsuAccount,
+      }}
+    >
+      {children}
+    </SettingsContext.Provider>
+  );
+};
+
+export const useSettings = () => useContext(SettingsContext)
+
+export default SettingsProvider;

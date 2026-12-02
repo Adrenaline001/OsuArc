@@ -1,0 +1,119 @@
+import React, { useEffect, useState } from 'react';
+import Switch from 'react-switch';
+import FolderOpenIcon from '@mui/icons-material/FolderOpenRounded';
+import DownloadIcon from '@mui/icons-material/DownloadRounded';
+import { Browse } from './Browse';
+import Button from './util/Button';
+import { Tooltip } from './util/Tooltip';
+import { toast } from "react-toastify";
+
+export const Temporary = () => {
+  const [temp, setTemp] = useState(true);
+  const [tempCount, setTempCount] = useState(0);
+  const [tempPath, setTempPath] = useState("");
+  const [tempAuto, setTempAuto] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [tempValid, setTempValid] = useState(true);
+  const [isWindows, setIsWindows] = useState(true)
+
+  const updateData = async () => {
+    await window.electron.getTempData().then((data) => {
+      setTemp(data.enabled);
+      setTempPath(data.path);
+      setTempCount(data.count);
+      setTempValid(data.valid)
+      setTempAuto(data.auto);
+    });
+  };
+
+  useEffect(() => {
+    updateData();
+    window.electron.getPlatform().then(res => setIsWindows(res === "win32"))
+  }, []);
+
+  const handleToggle = () => window.electron.setSetting("temp", !temp).then(() => updateData());
+  const handleSetTempPath = (path: string) => window.electron.setSetting("tempPath", path).then(() => updateData());
+  const handleResetPath = () => window.electron.resetTempPath().then(() => updateData());
+  const handleSetTempAuto = (auto: boolean) => window.electron.setSetting("autoTemp", auto).then(() => updateData());
+  const handleMoveDownloads = async () => {
+    setMoving(true);
+    try {
+      await window.electron.moveTempDownloads();
+      toast.success("Temporary downloads moved to the Songs folder.");
+      await updateData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not move temporary downloads.");
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <section className="glass-panel p-6 lg:p-7 h-full relative overflow-hidden">
+      <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-400/5 blur-3xl rounded-full pointer-events-none" />
+      <div className="flex items-start justify-between gap-6 mb-6 relative">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 grid place-items-center text-[#041018] shadow-[0_0_24px_rgba(34,211,238,.3)]">
+              <DownloadIcon style={{ fontSize: 26 }} />
+            </div>
+            <div>
+              <p className="text-cyan-300 text-sm font-semibold tracking-wide">Download Management</p>
+              <h2 className="text-2xl lg:text-[28px] font-bold text-white tracking-tight leading-tight">Temporary Download Folder</h2>
+            </div>
+          </div>
+          <p className="text-sm text-slate-400 mt-2 max-w-2xl">Downloads go to a temp folder first, then move to your Songs folder when complete.</p>
+        </div>
+        <div className="hidden sm:flex flex-col items-center gap-3 shrink-0 pr-1">
+          <div className="relative">
+            <div className="absolute inset-0 rounded-full bg-cyan-400/20 blur-2xl scale-150" />
+            <svg width="88" height="88" viewBox="0 0 88 88" className="relative -rotate-90">
+              <circle cx="44" cy="44" r="36" stroke="rgba(255,255,255,.08)" strokeWidth="8" fill="none" />
+              <circle cx="44" cy="44" r="36" stroke="url(#dlgrad)" strokeWidth="8" fill="none" strokeLinecap="round" strokeDasharray={`${Math.min(tempCount, 100) * 2.26} 226`} className="transition-all duration-500" />
+              <defs><linearGradient id="dlgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#22d3ee"/><stop offset="100%" stopColor="#3b82f6"/></linearGradient></defs>
+            </svg>
+            <div className="absolute inset-0 grid place-items-center">
+              <DownloadIcon className="text-cyan-300" style={{ fontSize: 30 }} />
+            </div>
+          </div>
+          <div className="text-center">
+            <div className="text-2xl font-bold text-white">{tempCount}</div>
+            <div className="text-[11px] text-slate-400 uppercase tracking-wide">Pending Downloads</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4 relative">
+        <div className="p-4 lg:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-200"><FolderOpenIcon fontSize="small" className="text-cyan-300"/> Temporary Download Folder</div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400 font-medium">Enabled</span>
+              <Switch aria-label="Enable temporary download folder" checked={temp} onChange={handleToggle} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} />
+            </div>
+          </div>
+          <div className="flex gap-2 items-center">
+            <div className="flex-1"><Browse path={tempPath || "Not set"} update={handleSetTempPath} disabled={!temp} /></div>
+            <Button size="sm" color="none" onClick={handleResetPath} disabled={!temp}>Reset</Button>
+          </div>
+          {!tempValid && temp && <div className="text-xs text-red-400 mt-2">Invalid path — Reset to use your osu! drive</div>}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 p-4 lg:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-slate-200">Auto Transfer to Songs Folder</span>
+            <Tooltip title="Automatically move downloads from the temp folder to your songs folder when downloads are finished." />
+          </div>
+          <div className="flex items-center gap-3">
+            {!isWindows && <span className="text-xs text-amber-300/80">Non-Windows</span>}
+            <Switch aria-label="Automatically transfer finished downloads to the Songs folder" checked={tempAuto} onChange={handleSetTempAuto} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} disabled={!temp} />
+          </div>
+        </div>
+
+        <button disabled={tempCount === 0 || moving} onClick={handleMoveDownloads} className="neon-btn w-full !py-3.5 !text-[15px] disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none">
+          <DownloadIcon fontSize="small" /> {moving ? "Moving..." : "Move Contents to Songs Folder"}
+        </button>
+      </div>
+    </section>
+  );
+};

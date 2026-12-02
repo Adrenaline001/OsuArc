@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OsuArc logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#151922"/>
+      <stop offset="100%" stop-color="#0B0E14"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#35E0FF"/>
+      <stop offset="55%" stop-color="#7A7CFF"/>
+      <stop offset="100%" stop-color="#B04BFF"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bg)"/>
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4"/>
+
+  <g filter="url(#glow)">
+    <path d="M 373 148 A 150 150 0 1 0 373 364" fill="none" stroke="url(#arc)" stroke-width="34" stroke-linecap="round"/>
+    <path d="M 373 148 A 150 150 0 0 1 406 256" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="34" stroke-linecap="round"/>
+  </g>
+
+  <circle cx="256" cy="256" r="74" fill="#111722" stroke="url(#arc)" stroke-width="18"/>
+  <circle cx="256" cy="256" r="28" fill="url(#arc)" opacity="0.95"/>
+  <circle cx="373" cy="148" r="18" fill="#35E0FF"/>
+  <circle cx="373" cy="364" r="18" fill="#B04BFF"/>
+</svg>

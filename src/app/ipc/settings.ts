@@ -1,0 +1,770 @@
+import { SettingType } from './../../models/settings';
+import settings from "electron-settings";
+import { SettingsObject } from "../../global";
+import { window } from '../../main'
+import { BrowserWindow, dialog } from "electron";
+import { spawn } from "child_process";
+import { createHash } from "crypto";
+import { beatmapIds, loadBeatmaps } from "../beatmaps";
+import { checkCollections } from "../collection/collection";
+import { readBeatmapFromArchive } from "../download/video";
+import { E } from "./main";
+import { checkValidPath, checkValidTempPath, getDefaultTempPath, getDownloadPath, getSongsFolder, getTempPath, normalizeOsuPath } from "../settings";
+import { detectOsuInstallPath } from "../osuPath";
+import { clearOsuProfileCaches } from "./osuProfile";
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+export const handleGetSettings = async () => {
+  await loadBeatmaps();
+  const data = await settings.get();
+  let osuPath = normalizeOsuPath(data['path'] as string || "");
+  let validPath = await checkValidPath(osuPath);
+  const exePath = osuPath ? path.join(osuPath, "osu!.exe") : "";
+  const exeExists = exePath ? await pathExists(exePath) : false;
+
+  // A fresh PC has no saved path, and a copied settings file may point at the
+  // previous owner's drive. Detect this machine's install before downloads run.
+  if (!validPath || !exeExists) {
+    const detected = await detectOsuInstallPath();
+    if (detected) {
+      osuPath = detected;
+      validPath = true;
+      await settings.set("path", detected);
+      await loadBeatmaps();
+      const customTempPath = await settings.get("tempPath") as string;
+      if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+        await settings.unset("tempPath");
+      }
+    }
+  }
+
+  return { ...data, path: osuPath, validPath, sets: beatmapIds.size };
+};
+
+export const handleSetSettings = (event: E, s: SettingsObject) => settings.set(s);
+
+export interface WindowSizeResult {
+  ok: boolean;
+  width?: number;
+  height?: number;
+  message?: string;
+}
+
+/** Persist and apply the chosen program window resolution. */
+export const handleSetWindowSize = async (event: E, width: number, height: number): Promise<WindowSizeResult> => {
+  const w = Math.round(Number(width));
+  const h = Math.round(Number(height));
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1280 || h < 720 || w > 3840 || h > 2160) {
+    return { ok: false, message: "Choose a resolution between 1280×720 and 3840×2160." };
+  }
+
+  await settings.set("windowWidth", w);
+  await settings.set("windowHeight", h);
+
+  const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getAllWindows()[0];
+  if (win) {
+    if (win.isMaximized()) win.unmaximize();
+    win.setSize(w, h);
+    win.center();
+  }
+  return { ok: true, width: w, height: h };
+};
+
+export interface OpenBeatmapInOsuResult {
+  ok: boolean;
+  message?: string;
+  path?: string;
+}
+
+// Selects the exact difficulty by handing osu! a minimal local replay file that
+// carries the target beatmap's MD5, then escaping from the results screen back
+// to song select. No tosu, website, browser, or osu:// link is involved.
+const REPLAY_TEMPLATE_BASE64 =
+  "AP4oNQELIGM0ODhlNTM2MDc3YTFlNWY0MDhlODcwNjdjNGIzNTIwCwNCQkQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4tMhI3ggtAAAAXQAAgAD//////////wAYHwJDUQO0DobDyTn5Hncgnxhe1sYy+aUH///tKwAAAAAAAAAAAAAAAAAA";
+
+/** Build a tiny .osr whose beatmap MD5 is the exact local file we want selected. */
+const createReplayBuffer = (checksum: string): Buffer => {
+  const buf = Buffer.from(REPLAY_TEMPLATE_BASE64, "base64");
+  const md5 = Buffer.from(checksum.toLowerCase(), "ascii");
+  if (buf.length !== 138 || md5.length !== 32) {
+    throw new Error("Invalid replay template.");
+  }
+  md5.copy(buf, 7);
+  // Corrupt one byte of the compressed frame stream. osu! still reads the
+  // beatmap MD5 and selects the map, but the replay is not playable, so no
+  // 0-score entry is ever written to the local ranking.
+  buf[85] ^= 0xff;
+  return buf;
+};
+
+const OSU_REPLAY_SCRIPT = String.raw`
+param(
+  [Parameter(Mandatory=$true)][string]$OsuDir,
+  [Parameter(Mandatory=$true)][string]$ReplayPath,
+  [Parameter(Mandatory=$true)][string]$Checksum
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.Remoting
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class BbdReplay {
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint from, uint to, bool attach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+}
+"@
+
+$exe = Join-Path $OsuDir 'osu!.exe'
+if (-not (Test-Path -LiteralPath $exe)) { throw 'osu!.exe not found' }
+if (-not (Test-Path -LiteralPath $ReplayPath)) { throw 'Replay file not found' }
+
+$asm = [System.Reflection.Assembly]::LoadFrom($exe)
+$ipcType = $asm.GetType('osu.Helpers.InterProcessOsu', $true)
+$channel = 'bbd-replay-' + [guid]::NewGuid().ToString('N').Substring(0,10)
+$client = [System.Runtime.Remoting.Channels.Ipc.IpcClientChannel]::new($channel, $null)
+[System.Runtime.Remoting.Channels.ChannelServices]::RegisterChannel($client, $false)
+$remote = [System.Activator]::GetObject($ipcType, 'ipc://osu!/loader')
+$modeMethod = $ipcType.GetMethod('GetCurrentMode')
+$bulkMethod = $ipcType.GetMethod('GetBulkClientData')
+
+function Get-Mode { try { [string]$modeMethod.Invoke($remote,@()) } catch { 'Unavailable' } }
+function Get-Checksum {
+  try {
+    $d = $bulkMethod.Invoke($remote,@())
+    return [string]$d.GetType().GetField('BeatmapChecksum').GetValue($d)
+  } catch { return '' }
+}
+function Test-Replay {
+  try {
+    $d = $bulkMethod.Invoke($remote,@())
+    $f = $d.GetType().GetField('LReplayMode')
+    if ($f) { return [bool]$f.GetValue($d) }
+    return $false
+  } catch { return $true }
+}
+
+# Leave osu! untouched if the exact difficulty is already selected normally.
+if ((Get-Mode) -eq 'SelectPlay' -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+
+Start-Process -FilePath $exe -ArgumentList ('"' + $ReplayPath + '"') -WorkingDirectory $OsuDir | Out-Null
+# Wait for the results (Rank) screen, then leave it immediately. Escaping during
+# loading leaves osu! in the menu; waiting for Rank guarantees the map is
+# selected while still being fast enough to avoid saving a 0-score play.
+$deadline = (Get-Date).AddSeconds(5)
+do {
+  Start-Sleep -Milliseconds 10
+  $mode = Get-Mode
+} while ($mode -ne 'Rank' -and (Get-Date) -lt $deadline)
+if ($mode -ne 'Rank') { throw 'Replay did not reach the results screen' }
+
+$proc = Get-Process -Name 'osu!' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1
+if ($proc) {
+  $hwnd = $proc.MainWindowHandle
+  $fg = [BbdReplay]::GetForegroundWindow(); $fgPid=0; $fgTid=[BbdReplay]::GetWindowThreadProcessId($fg,[ref]$fgPid)
+  $tp=0; $tt=[BbdReplay]::GetWindowThreadProcessId($hwnd,[ref]$tp)
+  $ct=[BbdReplay]::GetCurrentThreadId()
+  if ($fgTid -and $fgTid -ne $tt) { [BbdReplay]::AttachThreadInput($ct,$fgTid,$true)|Out-Null }
+  if ($tt -and $tt -ne $ct) { [BbdReplay]::AttachThreadInput($ct,$tt,$true)|Out-Null }
+  [BbdReplay]::ShowWindow($hwnd,9)|Out-Null
+  [BbdReplay]::BringWindowToTop($hwnd)|Out-Null
+  [BbdReplay]::SetForegroundWindow($hwnd)|Out-Null
+  [BbdReplay]::keybd_event(27,0,0,[UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 20
+  [BbdReplay]::keybd_event(27,0,2,[UIntPtr]::Zero)
+  if ($tt -and $tt -ne $ct) { [BbdReplay]::AttachThreadInput($ct,$tt,$false)|Out-Null }
+  if ($fgTid -and $fgTid -ne $tt) { [BbdReplay]::AttachThreadInput($ct,$fgTid,$false)|Out-Null }
+}
+
+$deadline2 = (Get-Date).AddSeconds(15)
+do {
+  Start-Sleep -Milliseconds 200
+  $mode2 = Get-Mode
+} while ($mode2 -ne 'SelectPlay' -and (Get-Date) -lt $deadline2)
+if ($mode2 -ne 'SelectPlay') { throw 'Could not return to song select' }
+if ((Get-Checksum) -ne $Checksum) { throw 'Replay selected a different difficulty' }
+if (Test-Replay) { throw 'Replay mode is still active' }
+exit 0
+`;
+
+/** Closes any osu! launched from the configured folder, then opens it again. */
+const OSU_RESTART_SCRIPT = String.raw`
+param(
+  [Parameter(Mandatory=$true)][string]$OsuDir
+)
+$ErrorActionPreference = 'Stop'
+$exe = Join-Path $OsuDir 'osu!.exe'
+if (-not (Test-Path -LiteralPath $exe)) { throw 'osu!.exe not found' }
+$exeFull = [IO.Path]::GetFullPath($exe)
+
+$procs = @(Get-Process -Name 'osu!' -ErrorAction SilentlyContinue | Where-Object {
+  $_.Path -and ([IO.Path]::GetFullPath($_.Path) -eq $exeFull)
+})
+
+foreach ($p in $procs) {
+  if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $p.CloseMainWindow() | Out-Null }
+}
+
+$deadline = (Get-Date).AddSeconds(10)
+do {
+  Start-Sleep -Milliseconds 200
+  $alive = @()
+  foreach ($p in $procs) {
+    $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+    if ($proc) { $alive += $proc }
+  }
+} while ($alive.Count -gt 0 -and (Get-Date) -lt $deadline)
+
+foreach ($p in $procs) {
+  $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+  if ($proc) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+}
+
+Start-Sleep -Milliseconds 500
+Start-Process -FilePath $exe -WorkingDirectory $OsuDir | Out-Null
+exit 0
+`;
+
+const runReplayScript = (
+  scriptPath: string,
+  osuDir: string,
+  replayPath: string,
+  checksum: string,
+): Promise<{ code: number | null; stderr: string }> => {
+  const windir = process.env.WINDIR || process.env.SystemRoot || "C:\\Windows";
+  const ps32 = path.join(windir, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const powershell = fs.existsSync(ps32) ? ps32 : "powershell.exe";
+  return new Promise((resolve) => {
+    const child = spawn(powershell, [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      scriptPath,
+      "-OsuDir",
+      osuDir,
+      "-ReplayPath",
+      replayPath,
+      "-Checksum",
+      checksum,
+    ], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    let settled = false;
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stderr });
+    };
+    const timer = setTimeout(() => child.kill(), 180000);
+    child.stderr?.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.on("error", () => finish(-1));
+    child.on("close", (code) => finish(code));
+  });
+};
+
+const runOsuRestartScript = (scriptPath: string, osuDir: string): Promise<{ code: number | null; stderr: string }> => {
+  const windir = process.env.WINDIR || process.env.SystemRoot || "C:\\Windows";
+  const ps32 = path.join(windir, "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const powershell = fs.existsSync(ps32) ? ps32 : "powershell.exe";
+  return new Promise((resolve) => {
+    const child = spawn(powershell, [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      scriptPath,
+      "-OsuDir",
+      osuDir,
+    ], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    let settled = false;
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stderr });
+    };
+    const timer = setTimeout(() => child.kill(), 30000);
+    child.stderr?.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.on("error", () => finish(-1));
+    child.on("close", (code) => finish(code));
+  });
+};
+
+/**
+ * Open the exact selected difficulty in installed osu!stable. A minimal local
+ * replay carrying the .osu file's MD5 is passed to osu!, then Escape returns to
+ * song select with that exact difficulty highlighted. No replay playback is
+ * left running and no tosu/website/osu:// is used.
+ */
+const pathExists = async (target: string) => {
+  try {
+    await fs.promises.access(target);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const waitForValue = async <T>(
+  load: () => Promise<T | undefined>,
+  timeoutMs: number,
+  intervalMs = 500,
+): Promise<T | undefined> => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const value = await load();
+      if (value) return value;
+    } catch {
+      // Retry until the deadline.
+    }
+    await delay(intervalMs);
+  }
+  return undefined;
+};
+
+const findBeatmapSetFolder = async (songsDir: string, setId: number) => {
+  const entries = await fs.promises.readdir(songsDir, { withFileTypes: true });
+  return entries.find((entry) =>
+    entry.isDirectory() && new RegExp(`^${setId}(?:\\D|$)`).test(entry.name),
+  );
+};
+
+const findDifficultyFile = async (
+  folderPath: string,
+  beatmapId?: number,
+  version?: string,
+) => {
+  const osuFiles = (await fs.promises.readdir(folderPath))
+    .filter((file) => /\.osu$/i.test(file));
+
+  let versionOnlyMatch: string | undefined;
+  for (const file of osuFiles) {
+    const filePath = path.join(folderPath, file);
+    const content = await fs.promises.readFile(filePath, "utf8");
+    const idMatch = /^BeatmapID:\s*(\d+)\s*$/m.exec(content);
+    const versionMatch = /^Version:\s*(.*)$/m.exec(content);
+    const idMatches = !!idMatch && !!beatmapId && Number(idMatch[1]) === beatmapId;
+    const versionMatches = !!versionMatch && !!version &&
+      versionMatch[1].trim() === version.trim();
+
+    if (idMatches) return filePath;
+    if (versionMatches) versionOnlyMatch = filePath;
+  }
+  return versionOnlyMatch;
+};
+
+const launchOsuWithFile = (exe: string, osuDir: string, filePath: string) => {
+  const child = spawn(exe, [filePath], {
+    cwd: osuDir,
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  child.on("error", () => undefined);
+  child.unref();
+};
+
+const selectExactDifficultyByChecksum = async (
+  osuDir: string,
+  checksum: string,
+): Promise<{ ok: boolean; message?: string }> => {
+  const unique = `${Date.now()}-${process.pid.toString(16)}-${Math.random().toString(16).slice(2)}`;
+  const scriptPath = path.join(os.tmpdir(), `bbd-replay-${unique}.ps1`);
+  const replayPath = path.join(os.tmpdir(), `bbd-replay-${unique}.osr`);
+  try {
+    await fs.promises.writeFile(scriptPath, OSU_REPLAY_SCRIPT, "utf8");
+    await fs.promises.writeFile(replayPath, createReplayBuffer(checksum));
+    const result = await runReplayScript(scriptPath, osuDir, replayPath, checksum);
+    if (result.code !== 0) {
+      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
+      return {
+        ok: false,
+        message: `osu! could not select that difficulty.${detail ? ` ${detail}` : ""}`.trim(),
+      };
+    }
+    return { ok: true };
+  } catch (e: any) {
+    return {
+      ok: false,
+      message: `Could not open the local beatmap file. ${e?.message || ""}`.trim(),
+    };
+  } finally {
+    await fs.promises.unlink(scriptPath).catch(() => undefined);
+    await fs.promises.unlink(replayPath).catch(() => undefined);
+  }
+};
+
+/**
+ * Double-click equivalent for a freshly downloaded .osz. osu! opens the
+ * archive itself (from a running game or a cold start) while the exact-difficulty
+ * replay selection starts immediately alongside it. No F5 refresh, manual
+ * extraction, close, or restart is involved.
+ */
+export const handleOpenBeatmapFileInOsu = async (
+  event: E,
+  setId: number,
+  beatmapId?: number,
+  version?: string,
+): Promise<OpenBeatmapInOsuResult> => {
+  const set = Math.round(Number(setId));
+  const hasBeatmap = beatmapId !== undefined && beatmapId !== null &&
+    Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
+  const map = hasBeatmap ? Math.round(Number(beatmapId)) : undefined;
+  if (!Number.isFinite(set) || set <= 0) {
+    return { ok: false, message: "Invalid beatmap set." };
+  }
+  if (process.platform !== "win32") {
+    return { ok: false, message: "Opening osu! is only available on Windows." };
+  }
+
+  const osuDir = normalizeOsuPath(String(settings.getSync("path") || ""));
+  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
+  if (!exe || !await pathExists(exe)) {
+    return { ok: false, message: "Set a valid osu! folder in Settings first." };
+  }
+
+  const archiveName = `${set}.osz`;
+  const songsDir = await getSongsFolder();
+  let archivePath: string | undefined;
+  for (const directory of [await getDownloadPath(), songsDir]) {
+    const candidate = path.join(directory, archiveName);
+    if (await pathExists(candidate)) {
+      archivePath = candidate;
+      break;
+    }
+  }
+
+  // The set may have been imported before the auto-open fired. In that case the
+  // replay-only path is enough and there is no archive left to double-click.
+  if (!archivePath) {
+    return handleOpenBeatmapInOsu(event, set, map, version);
+  }
+
+  let difficulty;
+  try {
+    difficulty = await readBeatmapFromArchive(archivePath, map, version);
+  } catch (e: any) {
+    return {
+      ok: false,
+      message: `Could not read the downloaded beatmap archive. ${e?.message || ""}`.trim(),
+    };
+  }
+  if (!difficulty) {
+    return { ok: false, message: "That difficulty was not found in the downloaded map." };
+  }
+  const checksum = createHash("md5").update(difficulty.data).digest("hex");
+
+  // Same command Explorer's .osz association uses: osu!.exe "<archive>".
+  // A running osu! receives the argument; a closed osu! starts with it.
+  launchOsuWithFile(exe, osuDir, archivePath);
+
+  // The checksum comes from the archive, so the replay can start at the same
+  // time as the import instead of waiting for osu! to finish extracting it.
+  let selected = await selectExactDifficultyByChecksum(osuDir, checksum);
+  if (!selected.ok) {
+    // If the game had not indexed the new map yet, retry as soon as its .osu
+    // appears in Songs. Still no refresh or restart.
+    let folder = await waitForValue(() => findBeatmapSetFolder(songsDir, set), 12_000, 250);
+    let localPath = folder
+      ? await findDifficultyFile(path.join(songsDir, folder.name), map, version)
+      : undefined;
+    if (!localPath) {
+      localPath = await waitForValue(async () => {
+        const current = await findBeatmapSetFolder(songsDir, set);
+        return current
+          ? await findDifficultyFile(path.join(songsDir, current.name), map, version)
+          : undefined;
+      }, 8_000, 250);
+    }
+    if (localPath) {
+      const localRaw = await fs.promises.readFile(localPath);
+      selected = await selectExactDifficultyByChecksum(
+        osuDir,
+        createHash("md5").update(localRaw).digest("hex"),
+      );
+    }
+  }
+
+  if (!selected.ok) {
+    return { ok: false, message: selected.message };
+  }
+  return { ok: true, path: archivePath };
+};
+
+export const handleOpenBeatmapInOsu = async (
+  _event: E,
+  setId: number,
+  beatmapId?: number,
+  version?: string,
+): Promise<OpenBeatmapInOsuResult> => {
+  const set = Math.round(Number(setId));
+  const hasBeatmap = beatmapId !== undefined && beatmapId !== null &&
+    Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
+  const map = hasBeatmap ? Math.round(Number(beatmapId)) : undefined;
+  if (!Number.isFinite(set) || set <= 0) {
+    return { ok: false, message: "Invalid beatmap set." };
+  }
+  if (process.platform !== "win32") {
+    return { ok: false, message: "Opening osu! is only available on Windows." };
+  }
+
+  const osuDir = String(settings.getSync("path") || "");
+  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
+  let exeExists = false;
+  if (exe) {
+    try {
+      exeExists = (await fs.promises.stat(exe)).isFile();
+    } catch {
+      exeExists = false;
+    }
+  }
+  if (!exeExists || !osuDir) {
+    return { ok: false, message: "Set a valid osu! folder in Settings first." };
+  }
+
+  let scriptPath: string | undefined;
+  let replayPath: string | undefined;
+  try {
+    const songsDir = await getSongsFolder();
+    const setFolder = await findBeatmapSetFolder(songsDir, set);
+    if (!setFolder) {
+      return {
+        ok: false,
+        message: "That beatmap set is not installed in your osu! Songs folder yet.",
+      };
+    }
+
+    const filePath = await findDifficultyFile(
+      path.join(songsDir, setFolder.name),
+      map,
+      version,
+    );
+    if (!filePath) {
+      return {
+        ok: false,
+        message: "That difficulty is not installed in your osu! Songs folder yet.",
+      };
+    }
+
+    const raw = await fs.promises.readFile(filePath);
+    const checksum = createHash("md5").update(raw).digest("hex");
+
+    const unique = `${Date.now()}-${process.pid.toString(16)}`;
+    scriptPath = path.join(os.tmpdir(), `bbd-replay-${unique}.ps1`);
+    replayPath = path.join(os.tmpdir(), `bbd-replay-${unique}.osr`);
+    await fs.promises.writeFile(scriptPath, OSU_REPLAY_SCRIPT, "utf8");
+    await fs.promises.writeFile(replayPath, createReplayBuffer(checksum));
+
+    const result = await runReplayScript(scriptPath, osuDir, replayPath, checksum);
+    if (result.code !== 0) {
+      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
+      return {
+        ok: false,
+        message: `osu! could not select that difficulty.${detail ? ` ${detail}` : ""}`.trim(),
+      };
+    }
+    return { ok: true, path: filePath };
+  } catch (e: any) {
+    return {
+      ok: false,
+      message: `Could not open the local beatmap file. ${e?.message || ""}`.trim(),
+    };
+  } finally {
+    if (scriptPath) await fs.promises.unlink(scriptPath).catch(() => undefined);
+    if (replayPath) await fs.promises.unlink(replayPath).catch(() => undefined);
+  }
+};
+
+export interface PrepareBeatmapResult {
+  ok: boolean;
+  path?: string;
+  message?: string;
+  extracted?: boolean;
+}
+
+/**
+ * Restart osu! so a freshly written collection.db is reloaded. Used only by
+ * collection downloads, never by plain beatmap downloads.
+ */
+export const handleRestartOsu = async (_event: E): Promise<{ ok: boolean; message?: string }> => {
+  if (process.platform !== "win32") {
+    return { ok: false, message: "Restarting osu! is only available on Windows." };
+  }
+
+  const osuDir = normalizeOsuPath(String(settings.getSync("path") || ""));
+  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
+  if (!osuDir || !fs.existsSync(exe)) {
+    return { ok: false, message: "Set a valid osu! folder in Settings first." };
+  }
+
+  const unique = `${Date.now()}-${process.pid.toString(16)}`;
+  const scriptPath = path.join(os.tmpdir(), `bbd-osu-restart-${unique}.ps1`);
+  try {
+    await fs.promises.writeFile(scriptPath, OSU_RESTART_SCRIPT, "utf8");
+    const result = await runOsuRestartScript(scriptPath, osuDir);
+    if (result.code !== 0) {
+      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
+      return {
+        ok: false,
+        message: `Could not restart osu!.${detail ? ` ${detail}` : ""}`.trim(),
+      };
+    }
+    return { ok: true };
+  } catch (e: any) {
+    return { ok: false, message: `Could not restart osu!. ${e?.message || ""}`.trim() };
+  } finally {
+    await fs.promises.unlink(scriptPath).catch(() => undefined);
+  }
+};
+
+export const handleSetSetting = async <T extends keyof SettingType>(event: E, key: T, value: Parameters<SettingType[T]>[0]) => {
+  switch(key) {
+    case "darkMode":
+      return settings.set("darkMode", value);
+    case "maxConcurrentDownloads":
+      return settings.set("maxConcurrentDownloads", value);
+    case "path":
+      return await handleSetPath(value as string);
+    case "altPath":
+      return await handleSetAltPath(value as string);
+    case "altPathEnabled":
+      return await handleSetAltPathEnabled(value as boolean);
+    case "temp":
+      return settings.set("temp", value);
+    case "tempPath":
+      return settings.set("tempPath", value);
+    case "autoTemp":
+      return settings.set("autoTemp", value);
+    case "osuApiKey":
+      return settings.set("osuApiKey", value);
+    case "osuUsername":
+      return settings.set("osuUsername", value);
+  }
+}
+
+/** Disconnect the saved osu! profile and remove all of its cached data. */
+export const handleClearOsuAccount = async () => {
+  await settings.unset("osuApiKey");
+  await settings.unset("osuUsername");
+  clearOsuProfileCaches();
+};
+
+export const handleLoadBeatmaps = loadBeatmaps;
+
+/** Set IDs already present in the osu! Songs folder, used to mark cards as owned. */
+export const handleGetOwnedBeatmapIds = async () => {
+  await loadBeatmaps();
+  return Array.from(beatmapIds).filter((id) => Number.isFinite(id) && id > 0);
+};
+
+export const handleCheckCollections = checkCollections
+
+export const handleSetPath = async (selectedPath: string) => {
+  const osuPath = normalizeOsuPath(selectedPath);
+  const validPath = await checkValidPath(osuPath);
+
+  if (!validPath) {
+    window?.webContents.send("error", "Could not find an osu! Songs folder or collection.db in the selected folder.");
+    return [false, 0];
+  }
+
+  const collectionPath = path.join(osuPath, "collection.db");
+  try {
+    await fs.promises.access(collectionPath);
+    const backupName = path.join(osuPath, "collection-osuarc-backup.db");
+    await fs.promises.copyFile(collectionPath, backupName);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  await settings.set("path", osuPath);
+  const customTempPath = await settings.get("tempPath") as string;
+  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+    await settings.unset("tempPath");
+  }
+  await loadBeatmaps();
+
+  return [true, beatmapIds.size]
+}
+
+export const handleSetAltPath = async (path: string): Promise<number> => {
+  await settings.set("altPath", path);
+  const customTempPath = await settings.get("tempPath") as string;
+  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+    await settings.unset("tempPath");
+  }
+  await loadBeatmaps();
+  return beatmapIds.size
+}
+
+export const handleSetAltPathEnabled = async (enabled: boolean) => {
+  await settings.set("altPathEnabled", enabled);
+  const customTempPath = await settings.get("tempPath") as string;
+  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+    await settings.unset("tempPath");
+  }
+  await loadBeatmaps();
+  return beatmapIds.size;
+}
+
+export const handleBrowse = async () => {
+  const dialogResult = await dialog.showOpenDialog({
+    properties: ["openDirectory"],
+  });
+  return dialogResult;
+}
+
+
+export const handleResetTempPath = () => settings.unset("tempPath");
+export const handleGetTempData = async () => {
+  const tempEnabled = await settings.get("temp") as boolean;
+  const tempAuto = await settings.get("autoTemp") as boolean
+  const savedTempPath = await settings.get("tempPath") as string;
+  let tempPath = await getTempPath();
+  let files: string[] = [];
+
+  const prepareTempPath = async () => {
+    files = [];
+    if (!tempPath) return false;
+    try {
+      await fs.promises.mkdir(tempPath, { recursive: true });
+      files = await fs.promises.readdir(tempPath);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  let valid = await checkValidTempPath(tempPath);
+  let writable = await prepareTempPath();
+
+  // A stale path from another PC must not silently break downloads here.
+  if (savedTempPath && (!valid || !writable)) {
+    await settings.unset("tempPath");
+    tempPath = await getDefaultTempPath();
+    valid = await checkValidTempPath(tempPath);
+    writable = await prepareTempPath();
+  }
+
+  return {
+    valid: valid && writable,
+    enabled: tempEnabled ?? false,
+    path: tempPath,
+    count: files.filter(file => file.endsWith(".osz")).length,
+    auto: tempAuto ?? false
+  };
+};
+
+export const handleGetPlatform = () => os.platform();

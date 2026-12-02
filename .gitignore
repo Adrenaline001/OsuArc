@@ -1,0 +1,9 @@
+﻿AI_IMPLEMENT.md
+.env
+.env.*
+!.env.example
+dist/
+out/
+.webpack/
+node_modules/
+*.log
