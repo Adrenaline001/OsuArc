@@ -32,10 +32,10 @@ const EXTRA_CARD_MODS = [
 
 const ALL_CARD_MODS = [...LOCKED_CARD_MODS, ...EXTRA_CARD_MODS];
 
-type Ranges = Record<"Ar" | "Bpm" | "Stars", { min: string; max: string }>;
+type Ranges = Record<"Ar" | "Stars", { min: string; max: string }>;
 const EMPTY_RANGES: Ranges = {
   Ar: { min: "", max: "" },
-  Bpm: { min: "", max: "" },
+  
   Stars: { min: "", max: "" },
 };
 
@@ -193,8 +193,6 @@ export const FarmFinder = () => {
       types: farmTypes.filter((id) => FARM_TYPE_OPTIONS.some((option) => option.id === id)) as FarmTypeId[],
       minAr: numberOrNull(ranges.Ar.min),
       maxAr: numberOrNull(ranges.Ar.max),
-      minBpm: numberOrNull(ranges.Bpm.min),
-      maxBpm: numberOrNull(ranges.Bpm.max),
       minStars: numberOrNull(ranges.Stars.min),
       maxStars: numberOrNull(ranges.Stars.max),
       modAdjusted: true,
@@ -699,7 +697,7 @@ export const FarmFinder = () => {
         >
           <div>
             <p className={labelClass}>4 · Fine tune</p>
-            <h2 className="text-sm font-bold text-white">AR / BPM / Stars</h2>
+            <h2 className="text-sm font-bold text-white">AR / Stars</h2>
           </div>
           <span className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2.5 py-1.5 font-mono text-[10px] font-bold tracking-wider text-amber-200">
             {showAdvanced ? "HIDE ADVANCED" : "SHOW ADVANCED"}
@@ -708,7 +706,7 @@ export const FarmFinder = () => {
 
         {showAdvanced && (
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {(["Ar", "Bpm", "Stars"] as const).map((field) => (
+            {(["Ar", "Stars"] as const).map((field) => (
               <div key={field} className="rounded-2xl border border-white/5 bg-black/20 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.03)]">
                 <p className={labelClass}>{field === "Ar" ? "AR" : field.toUpperCase()}</p>
                 <div className="flex items-center gap-2">
