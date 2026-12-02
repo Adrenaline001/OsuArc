@@ -258,11 +258,18 @@ export const installUpdate = async (installerPath: string): Promise<UpdateInstal
   }
 
   try {
-    emitProgress({ phase: "installing", percent: 100, received: 0, total: 0, message: "Starting installerâ€¦" });
+    emitProgress({ phase: "installing", percent: 100, received: 0, total: 0, message: "Starting installer..." });
+    // Prefer shell.openPath so Windows shows the installer UI/UAC normally.
+    const openError = await shell.openPath(installerPath);
+    if (!openError) {
+      if (app.isPackaged) setTimeout(() => app.exit(0), 1200);
+      return { ok: true, launched: true, message: "Installer started. Follow the setup window to finish the update." };
+    }
+
     const child = spawn(installerPath, [], {
       detached: true,
       stdio: "ignore",
-      windowsHide: true,
+      windowsHide: false,
     });
     await new Promise<void>((resolve, reject) => {
       const onError = (error: Error) => reject(error);
@@ -273,19 +280,13 @@ export const installUpdate = async (installerPath: string): Promise<UpdateInstal
       });
     });
     child.unref();
-    if (app.isPackaged) setTimeout(() => app.exit(0), 800);
+    if (app.isPackaged) setTimeout(() => app.exit(0), 1200);
     return { ok: true, launched: true, message: "Installer started. Follow the setup window to finish the update." };
   } catch (error: any) {
-    const opened = await shell.openPath(installerPath);
-    if (!opened) {
-      if (app.isPackaged) setTimeout(() => app.exit(0), 800);
-      return { ok: true, launched: true, message: "Installer started. Follow the setup window to finish the update." };
-    }
     emitProgress({ phase: "error", percent: 0, received: 0, total: 0, message: error?.message || "Could not start the installer." });
     return { ok: false, launched: false, message: error?.message || "Could not start the installer." };
   }
 };
-
 export const downloadAndInstallUpdate = async (update: UpdateCheckResult): Promise<UpdateInstallResult> => {
   const downloaded = await downloadUpdate(update);
   if (!downloaded.ok || !downloaded.path) {
