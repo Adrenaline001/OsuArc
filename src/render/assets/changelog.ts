@@ -18,6 +18,14 @@ export const changeLog: ChangeLogItem[] = [
           "Category filters now show strict category matches first and fill remaining pages with other maps that match your active filters, so you get more pages to browse.",
         ],
       },
+      {
+        title: "Downloads",
+        changes: [
+          "Improved download throughput by using one download worker per parallel slot instead of routing parallel downloads through one worker queue.",
+          "Reduced stalled-download timeout from 3 minutes to 90 seconds so stuck maps fail/retry sooner.",
+          "Raised Parallel Downloads limit to 10 in Settings (use carefully based on your network/PC).",
+        ],
+      },
     ],
   },
   {

@@ -32,7 +32,7 @@ export class DownloadController {
   private id: string;
   private toDownload: number[] = [];
   private interval: NodeJS.Timer;
-  private ipc: DownloadIPC;
+  private ipcs: DownloadIPC[] = [];
 
   public constructor(
     id: string,
@@ -125,7 +125,7 @@ export class DownloadController {
   }
 
   public async resume() {
-    this.ipc = new DownloadIPC();
+    this.closeIpcs();
     this.startTime = new Date();
     this.downloadedSinceResume = 0;
     this.status.paused = false
@@ -155,7 +155,9 @@ export class DownloadController {
 
     const downloads: Promise<Status | (() => Promise<void>)>[] = []
     for (let i = 0; i < this.concurrentDownloads; i++) {
-      downloads.push(this.downloadBeatmapSet(i))
+      const ipc = new DownloadIPC();
+      this.ipcs.push(ipc);
+      downloads.push(this.downloadBeatmapSet(ipc))
     }
 
     const results = await Promise.all(downloads)
@@ -170,7 +172,7 @@ export class DownloadController {
 
     if (!this.status.paused) this.updateDownload("delete")
     await setDownloadStatus(this)
-    if (this.ipc) this.ipc.close();
+    this.closeIpcs();
 
     const enabled = await settings.get("temp") as boolean
     if (enabled && !this.status.paused) await this.moveTempFiles();
@@ -237,11 +239,18 @@ export class DownloadController {
     } as DownloadUpdateV2)
   }
 
+  private closeIpcs() {
+    for (const ipc of this.ipcs) {
+      try { ipc.close(); } catch {}
+    }
+    this.ipcs = [];
+  }
+
   public pause() {
     this.status.paused = true
     emitStatus()
     this.updateDownload("pause")
-    if (this.ipc) this.ipc.close();
+    this.closeIpcs();
   }
 
   public getDownloadSpeed() {
@@ -271,7 +280,7 @@ export class DownloadController {
     return this.toDownload.shift()
   }
 
-  private async downloadBeatmapSet(index: number): Promise<Status | (() => Promise<void>)> {
+  private async downloadBeatmapSet(ipc: DownloadIPC): Promise<Status | (() => Promise<void>)> {
     if (shouldBeClosed) return Status.PAUSED
     if (this.status.paused) return Status.PAUSED
 
@@ -281,7 +290,7 @@ export class DownloadController {
 
     try {
       const before = new Date();
-      const res = await this.ipc.download(setId.toString(), downloadDir, index)
+      const res = await ipc.download(setId.toString(), downloadDir, 0)
       const after = new Date();
       const difference = after.getTime() - before.getTime();
 
@@ -320,6 +329,6 @@ export class DownloadController {
     }
 
     emitStatus()
-    return this.downloadBeatmapSet(index)
+    return this.downloadBeatmapSet(ipc)
   }
 }

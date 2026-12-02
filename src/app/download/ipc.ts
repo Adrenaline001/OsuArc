@@ -53,8 +53,8 @@ export class DownloadIPC {
         this.queue = this.queue.filter(item => item.setId !== setId);
         this.pending.delete(setId);
         this.restartAfterFailure();
-        reject(new Error(`Download timed out after 3 minutes (beatmap ${setId})`));
-      }, 3 * 60 * 1000);
+        reject(new Error(`Download timed out after 90 seconds (beatmap ${setId})`));
+      }, 90 * 1000);
 
       this.pending.set(setId, { resolve, reject, timeout });
 

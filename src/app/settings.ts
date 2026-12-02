@@ -79,5 +79,5 @@ export const getDownloadPath = async () => {
 export const getMaxConcurrentDownloads = async () => {
   const configured = await settings.get("maxConcurrentDownloads") as number;
   const value = Number.isFinite(configured) ? configured : 3;
-  return Math.max(1, Math.min(6, Math.floor(value)));
+  return Math.max(1, Math.min(10, Math.floor(value)));
 }

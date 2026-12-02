@@ -110,10 +110,10 @@ export const Settings = () => {
               <NumericInput
                 aria-label="Parallel downloads"
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-2 py-2 text-center text-sm font-bold text-white outline-none transition focus:border-[rgba(244,114,182,0.45)]"
-                max={6}
+                max={10}
                 min={1}
                 value={maxConcurrentDownloads ?? 3}
-                onChange={(value) => setMaxConcurrentDownloads(Math.max(1, Math.min(6, value)))}
+                onChange={(value) => setMaxConcurrentDownloads(Math.max(1, Math.min(10, value)))}
               />
             </div>
           </div>
