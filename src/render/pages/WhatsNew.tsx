@@ -26,7 +26,7 @@ import {
   SectionHeading,
 } from "../components/util/ModernUI";
 
-const categories = ["All", "Search", "Appearance", "Workspace", "Reliability"] as const;
+const categories = ["All", "Reliability", "Workspace"] as const;
 type CategoryFilter = (typeof categories)[number];
 type UpdateCategory = Exclude<CategoryFilter, "All">;
 
@@ -41,208 +41,88 @@ type UpdateSection = {
 
 const updates: UpdateSection[] = [
   {
-    id: "whats-smaller-cards",
-    title: "Smaller Beatmap Cards",
-    description: "Compact Mode now shrinks cards without changing the design you like.",
-    category: "Appearance",
-    icon: <TuneRoundedIcon />,
-    items: [
-      "Beatmap cards on Home, Map Search, and Farm Finder are smaller when Compact Mode is on.",
-      "More maps fit on screen, with the same colors, buttons, stats, and layout style.",
-      "Enable it in Settings → Appearance → Behavior → Compact Mode.",
-    ],
-  },
-  {
-    id: "whats-steady-scores",
-    title: "Steady Score Lists",
-    description: "Top plays and recent plays stay still while live stats update.",
-    category: "Reliability",
-    icon: <AutorenewRoundedIcon />,
-    items: [
-      "Fixed the score lists replaying their entrance animation on every dashboard tick.",
-      "Dashboard cards and score rows now keep the same component identity across re-renders.",
-      "Profile data still refreshes in the background without interrupting the lists.",
-    ],
-  },
-  {
-    id: "whats-fresh-install",
-    title: "Fresh Install Setup",
-    description: "Your osu! folder is found on this PC automatically.",
-    category: "Reliability",
-    icon: <DesktopWindowsRoundedIcon />,
-    items: [
-      "The app now detects osu! from the Windows registry, Steam libraries, and the running game on first launch.",
-      "The detected folder is saved locally for downloads and Download & play, so a friend's install never uses your path.",
-      "Stale temporary download paths from another computer are reset to the detected osu! drive.",
-    ],
-  },
-  {
-    id: "whats-quiet-profile",
-    title: "Quiet Profile Refresh",
-    description: "Live osu! stats stay visible while they update.",
-    category: "Reliability",
-    icon: <AutorenewRoundedIcon />,
-    items: [
-      "Automatic profile refreshes now run silently instead of showing a loading spinner every minute.",
-      "Failed refreshes wait five minutes before trying again, and never erase a working profile.",
-      "Manual Refresh and Log out / switch still work exactly as before.",
-    ],
-  },
-  {
-    id: "whats-picker-mods",
-    title: "More Picker Mods",
-    description: "Next Play Picker now covers no-mod and triple-mod picks.",
-    category: "Search",
-    icon: <TuneRoundedIcon />,
-    items: [
-      "Added NM and HDHRDT buttons beside HD, HR, DT, and HDDT.",
-      "Mod buttons now read NM, HD, HR, DT, HDDT, HDHRDT in that order, with NM selected by default.",
-      "HDHRDT is mapped to the bundled farm index's HDDTHR PP pool so the picks are real.",
-    ],
-  },
-  {
-    id: "whats-account-logout",
-    title: "Log Out / Switch Account",
-    description: "Disconnect your saved osu! profile in one click, from Home or Settings.",
-    category: "Reliability",
-    icon: <LogoutRoundedIcon />,
-    items: [
-      "Added a Log out / switch account button to the Home profile panel.",
-      "Added the same control to Settings beside Save profile settings.",
-      "Logging out removes the saved legacy API key, osu! username, cached profile data, and PP history from this device.",
-      "The app now returns to the Add API key state immediately after disconnecting.",
-    ],
-  },
-  {
     id: "whats-updates",
-    title: "One-Click Program Updates",
-    description: "A proper Update page with a visible shortcut beside the app version.",
+    title: "Clearer In-App Updates",
+    description: "Updates are easier to notice and install.",
     category: "Reliability",
     icon: <CheckCircleOutlineRoundedIcon />,
     items: [
-      "Added an Update page that checks GitHub Releases for a newer installer.",
-      "Download & install now fetches the newest Windows .exe and launches it for you.",
-      "Live progress, release notes, version details, and checksum verification are shown in one place.",
-      "The Update pill sits beside the version in the sidebar so it is available from every page.",
+      "The sidebar shows a clear green update indicator only when a new version is available.",
+      "The Updates page is always available from the sidebar so you can check manually.",
+      "After download, the installer now launches through Windows so the setup window/UAC appears correctly.",
     ],
   },
   {
-    id: "whats-map-filters",
-    title: "New Map-Type Filters",
-    description: "More ways to find the beatmaps you want in Simple and Advanced filters.",
-    category: "Search",
-    icon: <SearchRoundedIcon />,
-    items: [
-      "Added map types: Stream, Jump, Single Tap, Alternate, Tech, Speed, and Finger Control.",
-      "Added them to the Simple filter UI and filter aliases/rules.",
-      "Improved Go detection heuristics in the API source for more accurate classification.",
-      "Note: live filtering for the newest map types needs a server/API that supports the new fields. If the live server doesn't support them yet, the app now shows a clear message instead of a raw 500 error.",
-    ],
-  },
-  {
-    id: "whats-query-ui",
-    title: "Query & Filter UI",
-    description: "Cleaner layout and easier mode/category selection.",
-    category: "Search",
-    icon: <TuneRoundedIcon />,
-    items: [
-      "Moved Game Mode and Status into a prominent top section in Simple mode.",
-      "Redesigned filter categories into icon cards with descriptions for faster navigation.",
-      "Updated Simple/Advanced mode toggle styling and filter header layout.",
-      "Polished Simple filter inputs (dropdowns, sliders, min/max, text, yes/no switches).",
-    ],
-  },
-  {
-    id: "whats-settings",
-    title: "Settings & Appearance",
-    description: "More control over how the program looks and feels.",
-    category: "Appearance",
-    icon: <PaletteRoundedIcon />,
-    items: [
-      "Added a new Settings tab with an Appearance section.",
-      "Rebuilt osu!Collector import: pick a map type, browse multiple collections, preview beatmaps, filter by Star Rating/BPM sliders, and download full or filtered sets.",
-      "Polished Collector preview UI: cleaner map cards, badges, SR/BPM sliders, and image fallback for missing covers.",
-      "Redesigned Downloads page: cleaner stats cards, clearer overall progress, and simplified download cards with status/ETA/actions.",
-      "Added accent color options (Blue, Cyan, Green, Purple, Pink, Orange, Rose) with live preview swatches.",
-      "Added interface themes: Neon, Aurora, Glass, Midnight, Ocean, Violet, Ember, Forest, Mono, Contrast, Minimal, and Classic.",
-      "Added Compact Mode and Animations toggles; preferences are saved locally.",
-      "Redesigned Settings with a live status hero, compact quick jumps, three clear sections, all appearance choices open at once, and a one-click recommended look. Program Style became a Theme gallery with twelve visible themes. Removed the duplicate Dark Mode toggle, repeated Settings title, and redundant About panel.",
-      "Added granular cache controls: clear Profile & PP, Search & farm, Beatmaps & maps, or Covers & images separately, with a saved-cache readout. The original Clear cache button still clears everything.",
-      "Redesigned What's New with a live highlights hero, category filters, instant search, and quick links to the areas that changed most.",
-    ],
-  },
-  {
-    id: "whats-experience",
-    title: "App Experience",
-    description: "Small quality-of-life improvements.",
+    id: "whats-install-location",
+    title: "Choose Install Location",
+    description: "Windows installer now lets you pick where OsuArc is installed.",
     category: "Workspace",
-    icon: <AppsRoundedIcon />,
-    items: [
-      "Added Reload UI and Restart App actions in the sidebar (full restart applies main/preload changes).",
-      "Added clearer error message when a selected map-type filter isn’t supported by the live server.",
-      "Improved Home and general styling for a cleaner look.",
-      "Redesigned Server Status with live KPI cards, download progress, a database composition chart, traffic stats, and recommended quick links.",
-      "Redesigned Collector with one pink glass hero, a two-column Discover panel with playstyle/sort/mode controls plus inline recommendations and quick links, neutral glass library and preview panels, and cleaner collection cards; Downloads also got matching glass panels, KPI tiles, and white SVG icons in subtle pink frames.",
-      "Added a Home server pulse card showing connection state, active downloads, and catalog size from existing metrics.",
-      "Redesigned Map Search results with a glass results/toolbar panel, compact stat tiles, cleaner PP and accuracy panels, neutral card surfaces, and unchanged actions and pagination.",
-      "Collector preview map rows now open the exact map in Map Search instead of the osu! website, with the search and details handoff applied automatically.",
-      "Completely redesigned the whole Collector workspace: a cleaner hero with KPI tiles, a numbered Discover command deck, compact collection rows with inline stats and selected rails, and a matching preview panel with meta chips, filter cards, and map rows.",
-      "Collector previews now show 12 maps per page with page controls above the list, and tell you how many maps in the collection are missing from your osu! Songs folder.",
-      "Redesigned the whole Skins page with a KPI hero, a numbered Discover command deck, neutral result cards and a refined preview. Previews now show how many variants are missing from your osu! Skins folder and link straight to Downloads.",
-      "Added a prominent per-map Keep / Skip video control on map cards and active Downloads only for maps that actually contain video. Each card remembers its own choice, so changing one map never changes the others, and Collector has a large All queued maps control for setting them together. Without video downloads strip video files and osu! video events from the .osz after it downloads, while notes, timing and difficulty data stay untouched.",
-      "Rebuilt Farm Finder around random map batches. Pick Stream, Jump, Speed, or Popular maps (top plays + favourites) and it shuffles a fresh batch from that category. A new map-source switch shows all maps, only maps you own, or only maps you don't have, with Get & play downloading a missing set and opening it in osu! when ready. Cards now show why each map was picked, cleaner stats and clearer library status, and the Card mods picker lists every chip including the six that are always shown.",
-      "Map Search's 🎯 mods picker now uses that same full-list popup design: it floats above the cards, marks the six always-on chips with 🔒, shows every available mod in one place, and keeps reorder, hide, show and All controls.",
-    ],
-  },
-  {
-    id: "whats-reliability",
-    title: "Dev / Startup Reliability",
-    description: "Fewer local startup conflicts during development.",
-    category: "Reliability",
     icon: <DesktopWindowsRoundedIcon />,
     items: [
-      "Added automatic dev/logger port selection in Electron Forge webpack config.",
-      "Supports BBD_PORT and BBD_LOGGER_PORT environment overrides.",
-      "Fixed dev HMR websocket/CSP issues by using 127.0.0.1 and allowing localhost connect-src.",
+      "The Windows installer is NSIS-based and allows selecting a custom install folder (C/D/F/etc.).",
+      "This replaces the old Squirrel-style installer behavior that installed to a fixed location.",
+    ],
+  },
+  {
+    id: "whats-cleanup",
+    title: "Public Release Cleanup",
+    description: "Personal/local data removed from the public build.",
+    category: "Reliability",
+    icon: <CleaningServicesRoundedIcon />,
+    items: [
+      "Removed personal UI placeholders and cleaned package metadata for public release.",
+      "Local-only files/folders like Songs, Skins, bbd-temp, and AI notes are ignored by git.",
+      "No .env/token/secret files were included in tracked files or packaged app resources.",
+    ],
+  },
+  {
+    id: "whats-osuarc",
+    title: "OsuArc Desktop Improvements",
+    description: "The core OsuArc desktop experience continues to improve.",
+    category: "Workspace",
+    icon: <AutoAwesomeRoundedIcon />,
+    items: [
+      "OsuArc branding/packaging and update flow are configured for the Adrenaline001/OsuArc repository.",
+      "Farm Finder and UI cleanup fixes from recent development are included.",
+      "Collector and Skins remain available behind a Settings toggle when you want them.",
     ],
   },
 ];
-
 const totalItems = updates.reduce((total, section) => total + section.items.length, 0);
 
 const highlights = [
   {
-    title: "12 real themes",
-    desc: "Neon through Classic now reskin the whole program, not just a small preview.",
-    target: "whats-settings",
-    icon: <PaletteRoundedIcon />,
+    title: "Update indicator",
+    desc: "A clear green update badge appears only when a new version is available.",
+    target: "whats-updates",
+    icon: <CheckCircleOutlineRoundedIcon />,
   },
   {
-    title: "Scoped cache clearing",
-    desc: "Clear Profile & PP, Search, Maps, or Images without clearing everything.",
-    target: "whats-settings",
+    title: "Install location",
+    desc: "The Windows installer lets you choose where to install OsuArc.",
+    target: "whats-install-location",
+    icon: <DesktopWindowsRoundedIcon />,
+  },
+  {
+    title: "Public cleanup",
+    desc: "Personal/local data removed and local-only files kept out of git.",
+    target: "whats-cleanup",
     icon: <CleaningServicesRoundedIcon />,
-  },
-  {
-    title: "Collector + Skins",
-    desc: "Two redesigned workspaces with live KPIs, cleaner cards, and better previews.",
-    target: "whats-experience",
-    icon: <ImageRoundedIcon />,
   },
 ];
 
 const nextStops = [
   {
-    title: "Settings",
-    desc: "Try a theme or the new cache controls",
-    path: "/settings",
-    icon: <TuneRoundedIcon />,
+    title: "Updates",
+    desc: "Check for updates and install the latest version",
+    path: "/updates",
+    icon: <CheckCircleOutlineRoundedIcon />,
   },
   {
-    title: "Map Search",
-    desc: "Use the expanded map-type filters",
-    path: "/query",
-    icon: <SearchRoundedIcon />,
+    title: "Settings",
+    desc: "Adjust appearance and app preferences",
+    path: "/settings",
+    icon: <TuneRoundedIcon />,
   },
   ...(window.localStorage.getItem("bbd-ui-preferences")?.includes("\"showCollectorSkins\":true") ? [{
     title: "Skins",
