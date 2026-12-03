@@ -9,6 +9,20 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.2.1",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "osu! folder detection",
+        changes: [
+          "OsuArc now finds osu! when the selected folder contains osu!.exe, Songs, or collection.db, including parent folders and Steam installs.",
+          "Choosing your osu! folder in Temporary Download Folder now also sets the osu! Installation Path and keeps temp downloads in a dedicated osuarc-temp subfolder.",
+          "Fixed an empty osu! path being treated as a relative folder on fresh installs.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.0",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [

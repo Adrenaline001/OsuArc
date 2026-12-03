@@ -5,23 +5,108 @@ import os from 'os';
 import path from "path";
 
 export const normalizeOsuPath = (osuPath: string) => {
-  const normalized = path.normalize(osuPath || "");
+  // path.normalize("") returns "." (the process working directory), which made
+  // a missing osu! folder look configured. Never return a relative path here.
+  const cleaned = String(osuPath || "").trim().replace(/^["']|["']$/g, "");
+  if (!cleaned) return "";
+  const normalized = path.normalize(cleaned);
   return path.basename(normalized).toLowerCase() === "songs"
     ? path.dirname(normalized)
     : normalized;
 };
 
-export const checkValidPath = async (osuPath: string) => {
-  const root = normalizeOsuPath(osuPath);
+const isFile = async (target: string) => {
   try {
-    const files = await fs.promises.readdir(root);
-    if (files.some((file) => file.toLowerCase() === "collection.db")) return true;
-    const songsPath = path.join(root, "Songs");
-    const songs = await fs.promises.stat(songsPath);
-    return songs.isDirectory();
-  } catch(err) {
+    return (await fs.promises.stat(target)).isFile();
+  } catch {
     return false;
   }
+};
+
+const isDirectory = async (target: string) => {
+  try {
+    return (await fs.promises.stat(target)).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** True when this exact folder holds an osu! install (exe, collection.db, or Songs). */
+export const isOsuInstallFolder = async (root: string) => {
+  if (!root || !path.isAbsolute(root)) return false;
+  const [exe, collection, songs] = await Promise.all([
+    isFile(path.join(root, "osu!.exe")),
+    isFile(path.join(root, "collection.db")),
+    isDirectory(path.join(root, "Songs")),
+  ]);
+  return exe || collection || songs;
+};
+
+const standardOsuDataFolders = () => {
+  const folders: string[] = [];
+  if (process.env.LOCALAPPDATA) folders.push(path.join(process.env.LOCALAPPDATA, "osu!"));
+  return folders;
+};
+
+const hasOsuData = async (root: string) => {
+  if (!root || !path.isAbsolute(root)) return false;
+  const [collection, songs] = await Promise.all([
+    isFile(path.join(root, "collection.db")),
+    isDirectory(path.join(root, "Songs")),
+  ]);
+  return collection || songs;
+};
+
+/**
+ * Returns the folder OsuArc should use for a candidate root: the folder itself
+ * when it has Songs/collection.db, otherwise the standard osu! data folder for
+ * Steam installs that keep osu!.exe elsewhere. "" when it is not an install.
+ */
+const preferOsuDataFolder = async (root: string) => {
+  if (await hasOsuData(root)) return root;
+
+  if (await isFile(path.join(root, "osu!.exe"))) {
+    for (const dataFolder of standardOsuDataFolders()) {
+      if (await hasOsuData(dataFolder)) return dataFolder;
+    }
+    return root;
+  }
+
+  return "";
+};
+
+/**
+ * Turns whatever folder the user picked into a usable osu! root. Accepts the
+ * osu! folder itself, its Songs folder, a parent folder that contains the osu!
+ * folder, or a Steam install whose Songs live in the standard osu! data folder.
+ */
+export const resolveOsuPath = async (selectedPath: string) => {
+  const root = normalizeOsuPath(selectedPath);
+  if (!root || !path.isAbsolute(root)) return "";
+
+  const direct = await preferOsuDataFolder(root);
+  if (direct) return direct;
+
+  // Some users pick the folder above osu! (for example D:\Games instead of
+  // D:\Games\osu!). Look one level down before rejecting the selection.
+  try {
+    const entries = await fs.promises.readdir(root, { withFileTypes: true });
+    const dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    const preferred = dirs.find((name) => name.toLowerCase() === "osu!");
+    const ordered = preferred ? [preferred, ...dirs.filter((name) => name !== preferred)] : dirs;
+    for (const name of ordered.slice(0, 50)) {
+      const resolved = await preferOsuDataFolder(path.join(root, name));
+      if (resolved) return resolved;
+    }
+  } catch {
+    // The selection is not a readable folder.
+  }
+
+  return "";
+};
+
+export const checkValidPath = async (osuPath: string) => {
+  return Boolean(await resolveOsuPath(osuPath));
 };
 
 export const checkValidTempPath = async (candidate: string) => {

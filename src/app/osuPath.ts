@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { promisify } from "util";
 import settings from "electron-settings";
-import { normalizeOsuPath } from "./settings";
+import { normalizeOsuPath, resolveOsuPath } from "./settings";
 
 const execFileAsync = promisify(execFile);
 
@@ -12,18 +12,7 @@ const cleanPath = (value: string) => value.trim().replace(/^["']|["']$/g, "");
 
 /** Returns true only for a folder that can actually run and feed osu! maps. */
 export const isValidOsuInstall = async (candidate: string) => {
-  const root = normalizeOsuPath(cleanPath(candidate || ""));
-  if (!root || !path.isAbsolute(root)) return false;
-
-  try {
-    const [exe, songs] = await Promise.all([
-      fs.promises.stat(path.join(root, "osu!.exe")),
-      fs.promises.stat(path.join(root, "Songs")),
-    ]);
-    return exe.isFile() && songs.isDirectory();
-  } catch {
-    return false;
-  }
+  return Boolean(await resolveOsuPath(cleanPath(candidate || "")));
 };
 
 /** Reads the Windows registry values osu! and Steam use for the install folder. */
@@ -156,12 +145,12 @@ export const detectOsuInstallPath = async (): Promise<string> => {
 
   const seen = new Set<string>();
   for (const candidate of candidates) {
-    const root = normalizeOsuPath(cleanPath(candidate));
-    if (!root) continue;
-    const key = root.toLowerCase();
+    const resolved = await resolveOsuPath(cleanPath(candidate));
+    if (!resolved) continue;
+    const key = resolved.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    if (await isValidOsuInstall(root)) return root;
+    return resolved;
   }
 
   return "";

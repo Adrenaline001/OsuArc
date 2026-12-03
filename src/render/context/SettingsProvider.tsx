@@ -50,6 +50,7 @@ export interface Settings {
 
   toggleDarkMode: (on?: boolean) => void
   setPath: (path: string) => void;
+  refreshSettings: () => Promise<void>;
   setAltPathEnabled: (enabled: boolean) => void;
   setAltPath: (path: string) => void;
   setMaxConcurrentDownloads: (number: number) => void;
@@ -118,6 +119,7 @@ const defaultContext: Settings = {
 
   toggleDarkMode: () => null,
   setPath: () => null,
+  refreshSettings: async () => {},
   setAltPathEnabled: () => null,
   setAltPath: () => null,
   setMaxConcurrentDownloads: () => null,
@@ -143,28 +145,31 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
     applyUiPreferences(settings.ui);
   }, [settings.ui]);
 
-  useEffect(() => {
-    window.electron.getSettings().then((res) => {
-      setSettings(prev => {
-        const next = {
-          ...prev,
-          darkMode: res.darkMode as boolean ?? true,
-          path: res.path as string ?? "",
-          altPath: res.altPath as string ?? "",
-          altPathEnabled: res.altPathEnabled as boolean ?? false,
-          beatmapSetCount: res.sets as number ?? 0,
-          maxConcurrentDownloads: Math.max(1, Math.min(6, Number(res.maxConcurrentDownloads) || 3)),
-          validPath: res.validPath as boolean ?? false,
-          autoTransfer: res.autoTransfer as boolean ?? false,
-          windowWidth: res.windowWidth as number ?? 1600,
-          windowHeight: res.windowHeight as number ?? 1200,
-          osuApiKey: res.osuApiKey as string ?? "",
-          osuUsername: res.osuUsername as string ?? "",
-        };
-        document.documentElement.classList.toggle('dark', next.darkMode);
-        return next;
-      })
+  const loadSettings = async () => {
+    const res = await window.electron.getSettings();
+    setSettings(prev => {
+      const next = {
+        ...prev,
+        darkMode: res.darkMode as boolean ?? true,
+        path: res.path as string ?? "",
+        altPath: res.altPath as string ?? "",
+        altPathEnabled: res.altPathEnabled as boolean ?? false,
+        beatmapSetCount: res.sets as number ?? 0,
+        maxConcurrentDownloads: Math.max(1, Math.min(6, Number(res.maxConcurrentDownloads) || 3)),
+        validPath: res.validPath as boolean ?? false,
+        autoTransfer: res.autoTransfer as boolean ?? false,
+        windowWidth: res.windowWidth as number ?? 1600,
+        windowHeight: res.windowHeight as number ?? 1200,
+        osuApiKey: res.osuApiKey as string ?? "",
+        osuUsername: res.osuUsername as string ?? "",
+      };
+      document.documentElement.classList.toggle('dark', next.darkMode);
+      return next;
     })
+  };
+
+  useEffect(() => {
+    loadSettings();
   }, []);
 
   const toggleDarkMode = (on?: boolean) => {
@@ -176,10 +181,10 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
   };
 
   const handleSetPath = async (path: string) => {
-    const [validPath, beatmapSetCount] = await window.electron.setSetting("path", path)
+    const [validPath, beatmapSetCount, resolvedPath] = await window.electron.setSetting("path", path)
     setSettings(prev => ({
       ...prev,
-      path,
+      path: typeof resolvedPath === "string" && resolvedPath ? resolvedPath : path,
       validPath,
       beatmapSetCount
     }))
@@ -249,6 +254,7 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         settings,
         toggleDarkMode,
         setPath: handleSetPath,
+        refreshSettings: loadSettings,
         setAltPathEnabled: handleSetAltPathEnabled,
         setAltPath: handleSetAltPath,
         setMaxConcurrentDownloads: handleSetMaxConcurrentDownloads,

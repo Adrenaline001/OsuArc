@@ -5,9 +5,11 @@ import DownloadIcon from '@mui/icons-material/DownloadRounded';
 import { Browse } from './Browse';
 import Button from './util/Button';
 import { Tooltip } from './util/Tooltip';
+import { useSettings } from "../context/SettingsProvider";
 import { toast } from "react-toastify";
 
 export const Temporary = () => {
+  const { refreshSettings } = useSettings();
   const [temp, setTemp] = useState(true);
   const [tempCount, setTempCount] = useState(0);
   const [tempPath, setTempPath] = useState("");
@@ -32,7 +34,12 @@ export const Temporary = () => {
   }, []);
 
   const handleToggle = () => window.electron.setSetting("temp", !temp).then(() => updateData());
-  const handleSetTempPath = (path: string) => window.electron.setSetting("tempPath", path).then(() => updateData());
+  const handleSetTempPath = async (path: string) => {
+    await window.electron.setSetting("tempPath", path);
+    await updateData();
+    // Selecting your osu! folder here also sets it as the osu! path.
+    await refreshSettings();
+  };
   const handleResetPath = () => window.electron.resetTempPath().then(() => updateData());
   const handleSetTempAuto = (auto: boolean) => window.electron.setSetting("autoTemp", auto).then(() => updateData());
   const handleMoveDownloads = async () => {

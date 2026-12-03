@@ -9,7 +9,7 @@ import { beatmapIds, loadBeatmaps } from "../beatmaps";
 import { checkCollections } from "../collection/collection";
 import { readBeatmapFromArchive } from "../download/video";
 import { E } from "./main";
-import { checkValidPath, checkValidTempPath, getDefaultTempPath, getDownloadPath, getSongsFolder, getTempPath, normalizeOsuPath } from "../settings";
+import { checkValidPath, checkValidTempPath, getDefaultTempPath, getDownloadPath, getSongsFolder, getTempPath, normalizeOsuPath, resolveOsuPath } from "../settings";
 import { detectOsuInstallPath } from "../osuPath";
 import { clearOsuProfileCaches } from "./osuProfile";
 import fs from 'fs';
@@ -19,14 +19,21 @@ import path from 'path';
 export const handleGetSettings = async () => {
   await loadBeatmaps();
   const data = await settings.get();
-  let osuPath = normalizeOsuPath(data['path'] as string || "");
-  let validPath = await checkValidPath(osuPath);
-  const exePath = osuPath ? path.join(osuPath, "osu!.exe") : "";
-  const exeExists = exePath ? await pathExists(exePath) : false;
+  const savedPath = normalizeOsuPath(data['path'] as string || "");
+  // Accept the folder even when osu!.exe is not next to Songs (portable or
+  // Steam installs), and remember the resolved folder so the UI shows it.
+  const resolvedPath = savedPath ? await resolveOsuPath(savedPath) : "";
+  let osuPath = resolvedPath || savedPath;
+  let validPath = Boolean(resolvedPath);
+
+  if (resolvedPath && resolvedPath !== savedPath) {
+    await settings.set("path", resolvedPath);
+    await loadBeatmaps();
+  }
 
   // A fresh PC has no saved path, and a copied settings file may point at the
   // previous owner's drive. Detect this machine's install before downloads run.
-  if (!validPath || !exeExists) {
+  if (!validPath) {
     const detected = await detectOsuInstallPath();
     if (detected) {
       osuPath = detected;
@@ -643,8 +650,25 @@ export const handleSetSetting = async <T extends keyof SettingType>(event: E, ke
       return await handleSetAltPathEnabled(value as boolean);
     case "temp":
       return settings.set("temp", value);
-    case "tempPath":
-      return settings.set("tempPath", value);
+    case "tempPath": {
+      const selected = typeof value === "string" ? value : "";
+      // If the selected folder is actually an osu! install (a common mistake
+      // in this picker), use it as the osu! path and keep temp downloads in a
+      // dedicated subfolder instead of the osu! root.
+      const osuRoot = selected ? await resolveOsuPath(selected) : "";
+      if (!osuRoot) return settings.set("tempPath", selected);
+
+      const current = normalizeOsuPath(await settings.get("path") as string || "");
+      const currentValid = current ? await checkValidPath(current) : false;
+      if (!currentValid) {
+        await settings.set("path", osuRoot);
+        await loadBeatmaps();
+      }
+
+      const tempPath = path.join(osuRoot, "osuarc-temp");
+      await fs.promises.mkdir(tempPath, { recursive: true }).catch(() => undefined);
+      return settings.set("tempPath", tempPath);
+    }
     case "autoTemp":
       return settings.set("autoTemp", value);
     case "osuApiKey":
@@ -672,12 +696,11 @@ export const handleGetOwnedBeatmapIds = async () => {
 export const handleCheckCollections = checkCollections
 
 export const handleSetPath = async (selectedPath: string) => {
-  const osuPath = normalizeOsuPath(selectedPath);
-  const validPath = await checkValidPath(osuPath);
+  const osuPath = await resolveOsuPath(selectedPath);
 
-  if (!validPath) {
-    window?.webContents.send("error", "Could not find an osu! Songs folder or collection.db in the selected folder.");
-    return [false, 0];
+  if (!osuPath) {
+    window?.webContents.send("error", "Could not find osu! in the selected folder. Pick the folder that contains osu!.exe, Songs, or collection.db.");
+    return [false, 0, ""];
   }
 
   const collectionPath = path.join(osuPath, "collection.db");
@@ -696,7 +719,7 @@ export const handleSetPath = async (selectedPath: string) => {
   }
   await loadBeatmaps();
 
-  return [true, beatmapIds.size]
+  return [true, beatmapIds.size, osuPath]
 }
 
 export const handleSetAltPath = async (path: string): Promise<number> => {
