@@ -269,7 +269,10 @@ export interface FarmRecommendOptions {
   maxPp: number | null;
   types: FarmTypeId[];
   minAr: number | null;
-  maxAr: number | null;  minStars: number | null;
+  maxAr: number | null;
+  minBpm: number | null;
+  maxBpm: number | null;
+  minStars: number | null;
   maxStars: number | null;
   modAdjusted: boolean;
   sort: FarmSort;
@@ -303,7 +306,9 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
       ? adjustedStats(difficulty, options.mod)
       : { ar: difficulty.ar, bpm: difficulty.bpm, stars: difficulty.stars, length: difficulty.length, isEstimated: false };
 
-    if (!inRange(stats.ar, options.minAr, options.maxAr)) continue;    // Star rating adjustments are approximate; only filter by stars when using base stats.
+    if (!inRange(stats.ar, options.minAr, options.maxAr)) continue;
+    if (!inRange(stats.bpm, options.minBpm, options.maxBpm)) continue;
+    // Star rating adjustments are approximate; only filter by stars when using base stats.
     if (!stats.isEstimated && !inRange(stats.stars, options.minStars, options.maxStars)) continue;
     if (stats.isEstimated && !inRange(difficulty.stars, options.minStars, options.maxStars)) continue;
 

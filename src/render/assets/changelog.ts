@@ -9,6 +9,18 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.2.2",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "Farm Finder",
+        changes: [
+          "Added BPM back to Farm Finder Fine Tune (AR / BPM / Stars), with mod-adjusted BPM filtering for accurate results.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.1",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [

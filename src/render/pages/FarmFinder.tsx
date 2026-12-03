@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 import { useStickyState } from "../hooks/useStickyState";
@@ -32,10 +32,10 @@ const EXTRA_CARD_MODS = [
 
 const ALL_CARD_MODS = [...LOCKED_CARD_MODS, ...EXTRA_CARD_MODS];
 
-type Ranges = Record<"Ar" | "Stars", { min: string; max: string }>;
+type Ranges = Record<"Ar" | "Bpm" | "Stars", { min: string; max: string }>;
 const EMPTY_RANGES: Ranges = {
   Ar: { min: "", max: "" },
-  
+  Bpm: { min: "", max: "" },
   Stars: { min: "", max: "" },
 };
 
@@ -193,6 +193,8 @@ export const FarmFinder = () => {
       types: farmTypes.filter((id) => FARM_TYPE_OPTIONS.some((option) => option.id === id)) as FarmTypeId[],
       minAr: numberOrNull(ranges.Ar.min),
       maxAr: numberOrNull(ranges.Ar.max),
+      minBpm: numberOrNull(ranges.Bpm.min),
+      maxBpm: numberOrNull(ranges.Bpm.max),
       minStars: numberOrNull(ranges.Stars.min),
       maxStars: numberOrNull(ranges.Stars.max),
       modAdjusted: true,
@@ -401,11 +403,11 @@ export const FarmFinder = () => {
     const setId = item.set.setId;
     autoPlayRef.current.set(setId, item);
     if (downloading.has(setId)) {
-      toast.info("Already downloading — osu! will open when it finishes.");
+      toast.info("Already downloading â€” osu! will open when it finishes.");
       return;
     }
     downloadSet(setId);
-    toast.info(`Downloading ${item.set.title} — osu! will open the .osz and select ${item.difficulty.version}.`);
+    toast.info(`Downloading ${item.set.title} â€” osu! will open the .osz and select ${item.difficulty.version}.`);
   };
 
   const downloadSong = (item: FarmRecommendation) => {
@@ -456,8 +458,8 @@ export const FarmFinder = () => {
           style={{ left: modPickerPos.left, top: modPickerPos.top }}
           className="fixed z-[9999] w-80 rounded-2xl border border-white/10 bg-[#10101c]/95 p-4 shadow-[0_20px_60px_rgba(0,0,0,.5)] backdrop-blur"
         >
-          <p className="mb-1 font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">All card mods · {visibleMods.length} of {ALL_CARD_MODS.length} on cards</p>
-          <p className="mb-3 font-mono text-[9px] text-slate-600">🔒 = always shown on every card</p>
+          <p className="mb-1 font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">All card mods Â· {visibleMods.length} of {ALL_CARD_MODS.length} on cards</p>
+          <p className="mb-3 font-mono text-[9px] text-slate-600">ðŸ”’ = always shown on every card</p>
           <div className="mb-2 flex items-center gap-2">
             <button
               type="button"
@@ -496,7 +498,7 @@ export const FarmFinder = () => {
                       : chipStyle(extraMods.includes(mod))
                   }`}
                 >
-                  {locked ? `🔒 ${mod}` : mod}
+                  {locked ? `ðŸ”’ ${mod}` : mod}
                 </button>
               );
             })}
@@ -515,11 +517,11 @@ export const FarmFinder = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,.8)]" />
-              <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-amber-200/70">Random farm · pick a type and go</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-amber-200/70">Random farm Â· pick a type and go</p>
             </div>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-white drop-shadow-[0_0_18px_rgba(251,191,36,.18)]">🌾 Farm Finder</h1>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-white drop-shadow-[0_0_18px_rgba(251,191,36,.18)]">ðŸŒ¾ Farm Finder</h1>
             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-400">
-              Choose the type you feel like playing and get a fresh random batch from the farm index — including maps you don&apos;t own yet.
+              Choose the type you feel like playing and get a fresh random batch from the farm index â€” including maps you don&apos;t own yet.
             </p>
           </div>
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
@@ -528,7 +530,7 @@ export const FarmFinder = () => {
               <p className="font-mono text-lg font-black text-amber-100">
                 {farmIndexReady
                   ? (getFarmIndex()?.count.toLocaleString() ?? "0")
-                  : farmIndexError ? "—" : "Loading"} maps
+                  : farmIndexError ? "â€”" : "Loading"} maps
               </p>
               <p className="font-mono text-[10px] text-slate-500">built {generated}</p>
             </div>
@@ -540,7 +542,7 @@ export const FarmFinder = () => {
         <section className={`${sectionClass} xl:col-span-2`}>
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <p className={labelClass}>1 · Target</p>
+              <p className={labelClass}>1 Â· Target</p>
               <h2 className="text-sm font-bold text-white">What kind of PP do you want?</h2>
             </div>
             <button
@@ -610,7 +612,7 @@ export const FarmFinder = () => {
         <section className={sectionClass}>
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <p className={labelClass}>2 · Playstyle</p>
+              <p className={labelClass}>2 Â· Playstyle</p>
               <h2 className="text-sm font-bold text-white">Which type of maps?</h2>
             </div>
             {farmTypes.length > 0 && (
@@ -653,18 +655,18 @@ export const FarmFinder = () => {
       <section className={sectionClass}>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <p className={labelClass}>3 · Map source</p>
+            <p className={labelClass}>3 Â· Map source</p>
             <h2 className="text-sm font-bold text-white">Play what you own, or find maps you don&apos;t have?</h2>
           </div>
           <p className="font-mono text-[10px] text-slate-500">
-            {sourceCounts.all.toLocaleString()} eligible · {sourceCounts.owned.toLocaleString()} owned · {sourceCounts.missing.toLocaleString()} to discover
+            {sourceCounts.all.toLocaleString()} eligible Â· {sourceCounts.owned.toLocaleString()} owned Â· {sourceCounts.missing.toLocaleString()} to discover
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3" data-testid="farm-map-source">
           {([
-            { id: "all", label: "All maps", emoji: "🌍", hint: "Mix of both" },
-            { id: "owned", label: "Owned", emoji: "📦", hint: "Ready to play now" },
-            { id: "missing", label: "Not owned", emoji: "✨", hint: "Download & play" },
+            { id: "all", label: "All maps", emoji: "ðŸŒ", hint: "Mix of both" },
+            { id: "owned", label: "Owned", emoji: "ðŸ“¦", hint: "Ready to play now" },
+            { id: "missing", label: "Not owned", emoji: "âœ¨", hint: "Download & play" },
           ] as const).map((source) => {
             const active = mapSource === source.id;
             return (
@@ -696,8 +698,8 @@ export const FarmFinder = () => {
           className="flex w-full items-center justify-between rounded-2xl border border-white/5 bg-black/20 px-4 py-3 text-left transition hover:border-white/15 hover:bg-white/[0.04]"
         >
           <div>
-            <p className={labelClass}>4 · Fine tune</p>
-            <h2 className="text-sm font-bold text-white">AR / Stars</h2>
+            <p className={labelClass}>4 Â· Fine tune</p>
+            <h2 className="text-sm font-bold text-white">AR / BPM / Stars</h2>
           </div>
           <span className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2.5 py-1.5 font-mono text-[10px] font-bold tracking-wider text-amber-200">
             {showAdvanced ? "HIDE ADVANCED" : "SHOW ADVANCED"}
@@ -706,24 +708,34 @@ export const FarmFinder = () => {
 
         {showAdvanced && (
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {(["Ar", "Stars"] as const).map((field) => (
+            {(["Ar", "Bpm", "Stars"] as const).map((field) => (
               <div key={field} className="rounded-2xl border border-white/5 bg-black/20 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.03)]">
-                <p className={labelClass}>{field === "Ar" ? "AR" : field.toUpperCase()}</p>
+                <p className={labelClass}>{field === "Ar" ? "AR" : field === "Bpm" ? "BPM" : "Stars"}</p>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
-                    value={ranges[field].min}
-                    onChange={(e) => setRange(field, "min", e.target.value)}
-                    placeholder="min"
-                    className={inputClass}
+                  min={0}
+                  max={field === "Ar" ? 11 : field === "Stars" ? 15 : 999}
+                  step={field === "Stars" ? 0.1 : 1}
+                  inputMode="decimal"
+                  value={ranges[field].min}
+                  onChange={(e) => setRange(field, "min", e.target.value)}
+                  placeholder="min"
+                  aria-label={`${field} min`}
+                  className={inputClass}
                   />
-                  <span className="font-mono text-xs text-slate-600">–</span>
+                  <span className="font-mono text-xs text-slate-600">â€“</span>
                   <input
                     type="number"
-                    value={ranges[field].max}
-                    onChange={(e) => setRange(field, "max", e.target.value)}
-                    placeholder="max"
-                    className={inputClass}
+                  min={0}
+                  max={field === "Ar" ? 11 : field === "Stars" ? 15 : 999}
+                  step={field === "Stars" ? 0.1 : 1}
+                  inputMode="decimal"
+                  value={ranges[field].max}
+                  onChange={(e) => setRange(field, "max", e.target.value)}
+                  placeholder="max"
+                  aria-label={`${field} max`}
+                  className={inputClass}
                   />
                 </div>
               </div>
@@ -737,7 +749,7 @@ export const FarmFinder = () => {
           <div className="min-w-0">
             <h2 className="text-lg font-black tracking-tight text-white">Random map picks</h2>
             <p className="truncate font-mono text-[10px] text-slate-500">
-              {visibleRecommendations.length.toLocaleString()} random picks · {typeLabel} · {sourceLabel} · page {pageNumber} of {pageCount} · {PAGE_SIZE} cards
+              {visibleRecommendations.length.toLocaleString()} random picks Â· {typeLabel} Â· {sourceLabel} Â· page {pageNumber} of {pageCount} Â· {PAGE_SIZE} cards
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -749,7 +761,7 @@ export const FarmFinder = () => {
                 style={{ colorScheme: "dark" }}
                 className="!h-9 !w-auto !min-w-[220px] !shrink-0 !rounded-lg !border !border-white/10 !bg-black/40 !px-3 !py-0 !font-mono !text-[12px] !font-bold !leading-9 !text-white focus:!border-amber-300/40 focus:!ring-2 focus:!ring-amber-300/10"
               >
-                <option value="random">🎲 Random (recommended)</option>
+                <option value="random">ðŸŽ² Random (recommended)</option>
                 <option value="pp">Highest PP</option>
                 <option value="ppPerMin">PP / minute</option>
                 <option value="newest">Newest ranked</option>
@@ -761,7 +773,7 @@ export const FarmFinder = () => {
               data-testid="shuffle-farms"
               className={`${farmHeaderControlClass} !text-purple-200`}
             >
-              🎲 Shuffle
+              ðŸŽ² Shuffle
             </button>
             <div className="relative">
               <button
@@ -774,7 +786,7 @@ export const FarmFinder = () => {
                 data-testid="card-mods-button"
                 className={farmHeaderControlClass}
               >
-                🎯 Card mods ({visibleMods.length})
+                ðŸŽ¯ Card mods ({visibleMods.length})
               </button>
               {modPickerPortal}
             </div>
@@ -786,7 +798,7 @@ export const FarmFinder = () => {
               onClick={() => setPageNumber((n) => Math.max(1, n - 1))}
               className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-amber-300/35 hover:text-white disabled:opacity-40"
             >
-              ‹ Prev
+              â€¹ Prev
             </button>
             {pageButtons.map((n) => (
               <button
@@ -804,7 +816,7 @@ export const FarmFinder = () => {
               onClick={() => setPageNumber((n) => Math.min(pageCount, n + 1))}
               className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-amber-300/35 hover:text-white disabled:opacity-40"
             >
-              Next ›
+              Next â€º
             </button>
           </div>
         </div>
@@ -818,7 +830,7 @@ export const FarmFinder = () => {
           <section data-farm-skeleton-section aria-busy="true" className="space-y-4">
             <div role="status" className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,.8)]" />
-              Loading the full farm library…
+              Loading the full farm libraryâ€¦
             </div>
             <div data-farm-results-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: SKELETON_CARDS }).map((_, i) => (
@@ -928,7 +940,7 @@ export const FarmFinder = () => {
                     <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-[14px] font-bold leading-snug tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,.65)]">{item.set.title}</p>
-                        <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-300/90">{item.set.artist} · {item.set.creator}</p>
+                        <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-300/90">{item.set.artist} Â· {item.set.creator}</p>
                       </div>
                       <div className="relative min-w-[68px] shrink-0 overflow-hidden rounded-xl border border-amber-200/25 bg-black/50 px-3 py-2 text-right shadow-[0_8px_22px_rgba(0,0,0,.4)] backdrop-blur-md">
                         <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/70 to-transparent" />
@@ -944,7 +956,7 @@ export const FarmFinder = () => {
 
                   <div className="relative flex min-h-0 flex-1 flex-col gap-2.5 p-3.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold ${starClass(stats.stars)}`} title={stats.isEstimated ? "Star rating is the base difficulty rating; exact per-mod star rating is not in the bundled Farm Finder index." : "Base difficulty star rating"}>★ {stats.stars.toFixed(2)}{stats.isEstimated ? " base" : ""}</span>
+                      <span className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold ${starClass(stats.stars)}`} title={stats.isEstimated ? "Star rating is the base difficulty rating; exact per-mod star rating is not in the bundled Farm Finder index." : "Base difficulty star rating"}>â˜… {stats.stars.toFixed(2)}{stats.isEstimated ? " base" : ""}</span>
                       <span className="max-w-[9.5rem] truncate rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300" title={item.difficulty.version}>{item.difficulty.version}</span>
                       <span className="ml-auto font-mono text-[10px] uppercase tracking-wide text-slate-500">{item.set.approved}</span>
                     </div>
@@ -973,7 +985,7 @@ export const FarmFinder = () => {
 
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">Mod · live stats</p>
+                        <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">Mod Â· live stats</p>
                         <span className="font-mono text-[10px] font-bold text-amber-200/80">{cardMod}</span>
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -1007,7 +1019,7 @@ export const FarmFinder = () => {
                         aria-label={owned ? `Open ${item.set.title} in osu!` : `Download and play ${item.set.title}`}
                         className="flex-1 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-200 via-amber-300 to-pink-400 py-2 text-[11px] font-bold text-[#160c05] shadow-[0_6px_18px_rgba(251,191,36,.16)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:cursor-wait disabled:hover:translate-y-0 disabled:opacity-70"
                       >
-                        {isDownloading ? "Downloading…" : isOpening ? "🎮 Opening osu!" : owned ? "🎮 Open in osu!" : "Download & play"}
+                        {isDownloading ? "Downloadingâ€¦" : isOpening ? "ðŸŽ® Opening osu!" : owned ? "ðŸŽ® Open in osu!" : "Download & play"}
                       </button>
                       <button
                         type="button"
