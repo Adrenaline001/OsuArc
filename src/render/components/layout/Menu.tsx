@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import RefreshIcon from '@mui/icons-material/RefreshRounded';
 import RestartAltIcon from '@mui/icons-material/RestartAltRounded';
@@ -6,6 +6,7 @@ import DarkModeIcon from '@mui/icons-material/DarkModeRounded';
 import LightModeIcon from '@mui/icons-material/LightModeRounded';
 import ForumIcon from '@mui/icons-material/ForumRounded';
 import FavoriteIcon from '@mui/icons-material/FavoriteRounded';
+import { toast } from "react-toastify";
 import { useSettings } from "../../context/SettingsProvider";
 import { useDownload } from "../../context/DownloadProvider";
 // @ts-ignore
@@ -19,11 +20,31 @@ const navEmoji = (emoji: string) => (
 
 export const Menu = ({ version, updateAvailable, updateVersion }: PropTypes) => {
   const { pathname } = useLocation();
-  const { settings, toggleDarkMode } = useSettings();
+  const { settings, toggleDarkMode, setShowCollectorSkins } = useSettings();
   const { downloads } = useDownload();
   const activeDownloads = downloads.filter(d => (d.all - d.completed - d.failed - d.skipped) > 0).length;
+  const secretClicks = useRef(0);
+  const secretTimer = useRef<number | null>(null);
 
   const showCollectorSkins = settings.ui.showCollectorSkins;
+
+  const handleSecretToggle = (e: React.MouseEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest("a")) return;
+    secretClicks.current += 1;
+    if (secretTimer.current) window.clearTimeout(secretTimer.current);
+    if (secretClicks.current >= 5) {
+      secretClicks.current = 0;
+      secretTimer.current = null;
+      const next = !showCollectorSkins;
+      setShowCollectorSkins(next);
+      toast(next ? "Private features enabled" : "Private features hidden", { autoClose: 1600 });
+      return;
+    }
+    secretTimer.current = window.setTimeout(() => {
+      secretClicks.current = 0;
+      secretTimer.current = null;
+    }, 1400);
+  };
   const pages = [
     { section: "Discover", link: "/", title: "Home", icon: navEmoji("🏠") },
     { section: "Discover", link: "/query", title: "Map Search", icon: navEmoji("🔍") },
@@ -42,11 +63,11 @@ export const Menu = ({ version, updateAvailable, updateVersion }: PropTypes) => 
   return (
     <aside id="menu" className="w-[280px] shrink-0 h-screen flex flex-col border-r border-cyan-400/10 bg-[#07101f]/90 backdrop-blur-xl z-20 shadow-[4px_0_24px_rgba(0,0,0,.25)]">
       <div className="px-6 pt-7 pb-6 border-b border-white/5">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 select-none" onClick={handleSecretToggle} title="OsuArc">
           <div className="relative shrink-0">
             <div className="absolute -inset-1 rounded-full bg-gradient-to-br from-cyan-400/40 to-pink-400/30 blur-md" />
             <div className="absolute -inset-0.5 rounded-full bg-gradient-to-br from-cyan-400/50 to-blue-500/30" />
-            <img className="relative h-14 w-14 rounded-full ring-2 ring-cyan-300/50 shadow-[0_0_24px_rgba(34,211,238,.35)] bg-[#0b1426]" src={Logo as string} alt="Logo" />
+            <img className="relative h-14 w-14 rounded-full ring-2 ring-cyan-300/50 shadow-[0_0_24px_rgba(34,211,238,.35)] bg-[#0b1426]" src={Logo as string} alt="Logo" draggable={false} />
           </div>
           <div className="min-w-0">
             <div className="font-bold text-[17px] text-white leading-[1.2] tracking-tight">OsuArc</div>

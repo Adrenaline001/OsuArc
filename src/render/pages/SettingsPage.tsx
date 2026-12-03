@@ -146,7 +146,7 @@ const readStoredCacheSize = () => {
 
 export const SettingsPage = () => {
   const location = useLocation();
-  const { settings, toggleDarkMode, setAccent, setUiStyle, setCompactMode, setAnimations, setFontScale, setSharpCorners, setShowCollectorSkins, setWindowResolution, setOsuApiKey, setOsuUsername, logoutOsuAccount } = useSettings();
+  const { settings, toggleDarkMode, setAccent, setUiStyle, setCompactMode, setAnimations, setFontScale, setSharpCorners, setWindowResolution, setOsuApiKey, setOsuUsername, logoutOsuAccount } = useSettings();
   const { ui } = settings;
   const [clearingScope, setClearingScope] = useState<CacheClearScope | null>(null);
   const [storedCache, setStoredCache] = useState(readStoredCacheSize);
@@ -434,7 +434,6 @@ export const SettingsPage = () => {
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <ToggleCard label="Dark Mode" desc="Use dark theme" value={settings.darkMode} onChange={(v) => toggleDarkMode(v)} />
             <ToggleCard label="Compact Mode" desc="Smaller beatmap cards" value={ui.compactMode} onChange={setCompactMode} />
-              <ToggleCard label="Show Collector & Skins" desc="Reveal hidden Collector and Skins tabs in the sidebar" value={ui.showCollectorSkins} onChange={setShowCollectorSkins} />
             <ToggleCard label="Animations" desc="UI motion effects" value={ui.animations} onChange={setAnimations} />
             <ToggleCard label="Sharp Corners" desc="Less rounded UI" value={ui.sharpCorners} onChange={setSharpCorners} />
           </div>

@@ -9,6 +9,18 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.2.0",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "Improvements",
+        changes: [
+          "General UI refinements and internal improvements.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.1.10",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [
