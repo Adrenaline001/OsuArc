@@ -786,7 +786,7 @@ export const FarmFinder = () => {
                 data-testid="card-mods-button"
                 className={farmHeaderControlClass}
               >
-                ðŸŽ¯ Card mods ({visibleMods.length})
+                ⚙️ Card mods ({visibleMods.length})
               </button>
               {modPickerPortal}
             </div>

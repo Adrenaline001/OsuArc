@@ -158,19 +158,40 @@ function Test-Replay {
   } catch { return $true }
 }
 
+$selectModes = @('SelectPlay','SelectMulti','MatchSetup','PlaySongSelect','Lobby','Multiplayer')
+$rankModes = @('Rank','RankingVs','RankingTeam','RankingTagCoop','RankingTagTeam')
+function Is-SelectMode([string]$m) { return ($selectModes -contains $m) -or ($m -like '*Select*') -or ($m -like '*Lobby*') -or ($m -like '*Multi*') }
+function Is-RankMode([string]$m) { return ($rankModes -contains $m) -or ($m -like 'Rank*') }
+
 # Leave osu! untouched if the exact difficulty is already selected normally.
-if ((Get-Mode) -eq 'SelectPlay' -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+$currentMode = Get-Mode
+if ((Is-SelectMode $currentMode) -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+
+# The replay-import trick is unreliable in multiplayer and can import a fake replay
+# without selecting the map. Skip it so the caller can use a direct .osu fallback.
+if ($currentMode -match 'Multi|Lobby|MatchSetup') { throw 'Replay selection is not supported in multiplayer' }
 
 Start-Process -FilePath $exe -ArgumentList ('"' + $ReplayPath + '"') -WorkingDirectory $OsuDir | Out-Null
-# Wait for the results (Rank) screen, then leave it immediately. Escaping during
-# loading leaves osu! in the menu; waiting for Rank guarantees the map is
+# Wait for the results screen, then leave it immediately. Escaping during
+# loading leaves osu! in the menu; waiting for results guarantees the map is
 # selected while still being fast enough to avoid saving a 0-score play.
-$deadline = (Get-Date).AddSeconds(5)
+# In multiplayer, results/mode names differ, and some states select the map
+# without showing a replay results screen - accept that too.
+$deadline = (Get-Date).AddSeconds(8)
+$reachedRank = $false
 do {
   Start-Sleep -Milliseconds 10
   $mode = Get-Mode
-} while ($mode -ne 'Rank' -and (Get-Date) -lt $deadline)
-if ($mode -ne 'Rank') { throw 'Replay did not reach the results screen' }
+  if (Is-RankMode $mode) { $reachedRank = $true; break }
+  if ((Is-SelectMode $mode) -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+} while ((Get-Date) -lt $deadline)
+if (-not $reachedRank) {
+  $mode = Get-Mode
+  $cs = Get-Checksum
+  $rep = Test-Replay
+  if ($cs -eq $Checksum -and -not $rep) { exit 0 }
+  throw "Replay did not reach the results screen (mode=$mode checksum=$($cs -eq $Checksum) replay=$rep)"
+}
 
 $proc = Get-Process -Name 'osu!' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1
 if ($proc) {
@@ -194,8 +215,8 @@ $deadline2 = (Get-Date).AddSeconds(15)
 do {
   Start-Sleep -Milliseconds 200
   $mode2 = Get-Mode
-} while ($mode2 -ne 'SelectPlay' -and (Get-Date) -lt $deadline2)
-if ($mode2 -ne 'SelectPlay') { throw 'Could not return to song select' }
+} while (-not (Is-SelectMode $mode2) -and (Get-Date) -lt $deadline2)
+if (-not (Is-SelectMode $mode2)) { throw 'Could not return to song select' }
 if ((Get-Checksum) -ne $Checksum) { throw 'Replay selected a different difficulty' }
 if (Test-Replay) { throw 'Replay mode is still active' }
 exit 0
@@ -505,6 +526,18 @@ export const handleOpenBeatmapFileInOsu = async (
   }
 
   if (!selected.ok) {
+    if (/multiplayer|not supported in multiplayer/i.test(selected.message || "")) {
+      return { ok: false, message: "Can't auto-select maps while in multiplayer. The map is installed - select it in the lobby." };
+    }
+    // Fallback: launch the extracted .osu directly when available.
+    const folder = await findBeatmapSetFolder(songsDir, set);
+    const localPath = folder
+      ? await findDifficultyFile(path.join(songsDir, folder.name), map, version)
+      : undefined;
+    if (localPath) {
+      launchOsuWithFile(exe, osuDir, localPath);
+      return { ok: true, path: localPath };
+    }
     return { ok: false, message: selected.message };
   }
   return { ok: true, path: archivePath };
@@ -576,11 +609,15 @@ export const handleOpenBeatmapInOsu = async (
 
     const result = await runReplayScript(scriptPath, osuDir, replayPath, checksum);
     if (result.code !== 0) {
-      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
-      return {
-        ok: false,
-        message: `osu! could not select that difficulty.${detail ? ` ${detail}` : ""}`.trim(),
-      };
+      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || "";
+      // In multiplayer, replay import/select is unreliable and .osu launch can
+      // trigger an osu! "unknown filetype" error. Just report clearly.
+      if (/multiplayer/i.test(detail)) {
+        return { ok: false, message: "Can't auto-select maps while in multiplayer. The map is installed - select it in the lobby." };
+      }
+      // Fallback: launching the .osu file directly at least opens/selects it in osu! stable.
+      launchOsuWithFile(exe, osuDir, filePath);
+      return { ok: true, path: filePath };
     }
     return { ok: true, path: filePath };
   } catch (e: any) {

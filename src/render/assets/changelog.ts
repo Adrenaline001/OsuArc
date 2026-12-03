@@ -9,6 +9,24 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.2.3",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "Farm Finder",
+        changes: [
+          "Fixed garbled Farm Finder labels and icons.",
+        ],
+      },
+      {
+        title: "osu! integration",
+        changes: [
+          "In multiplayer, Open in osu! no longer imports a fake replay or triggers filetype errors; OsuArc shows a clear message to select the installed map in the lobby.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.2",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [
