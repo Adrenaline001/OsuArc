@@ -192,7 +192,7 @@
                                "createDesktopShortcut":  "always",
                                "createStartMenuShortcut":  true,
                                "shortcutName":  "OsuArc",
-                               "artifactName":  "OsuArc-Setup-.exe",
+                               "artifactName": "OsuArc-Setup-${version}.exe",
                                "uninstallDisplayName":  "OsuArc"
                            }
               }
