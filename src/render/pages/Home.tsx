@@ -1206,7 +1206,7 @@ export const Home = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigate("/settings")}
+                  onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                   aria-label="Open osu! profile settings"
                   className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-semibold text-slate-300 transition-colors hover:border-cyan-300/30 hover:text-cyan-100"
                 >
@@ -1246,7 +1246,7 @@ export const Home = () => {
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => navigate("/settings")}
+                      onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                       aria-label="Open osu! profile quick guide"
                       className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-semibold text-slate-300 transition-colors hover:border-cyan-300/30 hover:text-cyan-100"
                     >
@@ -1254,7 +1254,7 @@ export const Home = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate("/settings")}
+                      onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                       aria-label="Add osu! API key"
                       className="rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5 text-[10px] font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/20"
                     >
@@ -1413,7 +1413,7 @@ export const Home = () => {
                   </p>
                   <button
                     type="button"
-                    onClick={() => navigate("/settings")}
+                    onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                     aria-label="Open Settings to add your legacy API key"
                     title="Open Settings to add your legacy API key"
                     className="mt-2 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20"

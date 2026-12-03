@@ -18,6 +18,8 @@ import SpeedRoundedIcon from "@mui/icons-material/SpeedRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import { toast } from "react-toastify";
 import type { CacheClearScope } from "../../bridges/system";
+import { useLocation } from "react-router-dom";
+
 import { Settings } from "../components/Settings";
 import { clearCollectorCoverMemory } from "../components/CollectorBrowser";
 import { clearSkinScreenshotMemory } from "../components/SkinsBrowser";
@@ -143,6 +145,7 @@ const readStoredCacheSize = () => {
 };
 
 export const SettingsPage = () => {
+  const location = useLocation();
   const { settings, toggleDarkMode, setAccent, setUiStyle, setCompactMode, setAnimations, setFontScale, setSharpCorners, setShowCollectorSkins, setWindowResolution, setOsuApiKey, setOsuUsername, logoutOsuAccount } = useSettings();
   const { ui } = settings;
   const [clearingScope, setClearingScope] = useState<CacheClearScope | null>(null);
@@ -155,6 +158,31 @@ export const SettingsPage = () => {
 
   useEffect(() => setApiKeyDraft(settings.osuApiKey), [settings.osuApiKey]);
   useEffect(() => setUsernameDraft(settings.osuUsername), [settings.osuUsername]);
+
+  useEffect(() => {
+    const state = location.state as { scrollTo?: string; t?: number } | null;
+    const hashTarget = location.hash ? location.hash.replace("#", "") : "";
+    const target = state?.scrollTo || hashTarget;
+    if (!target) return;
+    let tries = 0;
+    const tryScroll = () => {
+      const el = document.getElementById(target);
+      if (el) {
+        const scroller = el.closest("main") as HTMLElement | null;
+        if (scroller) {
+          const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
+          scroller.scrollTo({ top: Math.max(0, top), behavior: ui.animations ? "smooth" : "auto" });
+        } else {
+          el.scrollIntoView({ behavior: ui.animations ? "smooth" : "auto", block: "start" });
+        }
+        window.history.replaceState({ ...window.history.state, usr: {} }, document.title);
+        return;
+      }
+      if (tries++ < 30) window.setTimeout(tryScroll, 50);
+    };
+    const id = window.setTimeout(tryScroll, 30);
+    return () => window.clearTimeout(id);
+  }, [location.state, location.hash, ui.animations]);
 
   const currentTheme = themes.find((theme) => theme.id === ui.uiStyle) || themes[0];
 
@@ -468,39 +496,45 @@ export const SettingsPage = () => {
               </span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">Add a legacy API key for live pp, level, accuracy, top plays, and recent plays on Home.</p>
-            <details open className="group mt-3 rounded-2xl border border-white/[0.08] bg-black/20">
+                        <details open className="group mt-3 rounded-2xl border border-white/[0.08] bg-black/20">
               <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 text-xs font-bold text-[#a5f3fc]">
                 <IconFrame size="sm" tone="neutral"><LaunchRoundedIcon /></IconFrame>
                 <span>Quick guide — connect your osu! profile</span>
                 <ExpandMoreRoundedIcon className="ml-auto text-slate-500 transition-transform duration-300 group-open:rotate-180" fontSize="small" />
               </summary>
-              <div className="border-t border-white/[0.07] px-4 py-3">
-                <ol className="list-decimal space-y-1.5 pl-5 text-[11px] leading-relaxed text-slate-300 marker:text-[#a5f3fc]">
-                  <li>
-                    Open your osu! profile edit page:
-                    <span className="ml-1 select-all break-all font-mono text-[#a5f3fc]">https://osu.ppy.sh/home/account/edit#legacy-api</span>
-                  </li>
-                  <li>Create a key with any name, then copy its 40-character hexadecimal value.</li>
-                  <li>
-                    Paste it into <span className="font-semibold text-white">Legacy API key</span> below. Leave the
-                    username blank to use your username from your osu! config.
-                  </li>
-                  <li>
-                    Click <span className="font-semibold text-white">Save profile settings</span>, then go Home and click
-                    <span className="font-semibold text-white"> ↻ Refresh</span>.
-                  </li>
-                </ol>
-                <button
-                  type="button"
-                  onClick={() => window.electron.openUrl("https://osu.ppy.sh/home/account/edit#legacy-api")}
-                  aria-label="Open osu! legacy API page"
-                  className={`${glassButtonClass} mt-3`}
-                >
-                  <LaunchRoundedIcon fontSize="inherit" /> Open profile edit page ↗
-                </button>
-                <p className="mt-2 text-[10px] text-slate-500">
-                  Use the legacy API key (40 hex characters: 0-9 and a-f), not an OAuth client secret or access token.
-                  The key is stored locally in this app only and is hidden in the field after saving.
+              <div className="border-t border-white/[0.07] px-4 py-4">
+                <div className="grid gap-3">
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <p className="text-[11px] font-bold text-white">1. Open the official osu! Legacy API page</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Click the button below. It opens your osu! account settings page on the Legacy API section.</p>
+                    <p className="mt-1 select-all break-all font-mono text-[10px] text-[#a5f3fc]">https://osu.ppy.sh/home/account/edit#legacy-api</p>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <p className="text-[11px] font-bold text-white">2. Create and copy your Legacy API key</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">On that osu! page, find <span className="text-slate-200">Legacy API</span>, create a new key (any app name is fine), then copy it. The key is <span className="text-slate-200">40 characters</span> using only <span className="font-mono text-slate-200">0-9</span> and <span className="font-mono text-slate-200">a-f</span>.</p>
+                    <p className="mt-1 text-[10px] text-amber-200/90">Important: use the Legacy API key, not an OAuth client secret/token.</p>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <p className="text-[11px] font-bold text-white">3. Paste it into OsuArc</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Paste the key into <span className="text-slate-200">Legacy API key</span> below. Username is optional - if blank, OsuArc uses your username from your local osu! config.</p>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <p className="text-[11px] font-bold text-white">4. Save and refresh Home</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Click <span className="text-slate-200">Save profile settings</span>, go to <span className="text-slate-200">Home</span>, and press <span className="text-slate-200">Refresh</span> in the osu! Profile card.</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.electron.openUrl("https://osu.ppy.sh/home/account/edit#legacy-api")}
+                    aria-label="Open osu! legacy API page"
+                    className={glassButtonClass}
+                  >
+                    <LaunchRoundedIcon fontSize="inherit" /> Open profile edit page ↗
+                  </button>
+                </div>
+                <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+                  Your key is stored locally in this app only. It is hidden after saving and never printed in logs by OsuArc.
                 </p>
               </div>
             </details>

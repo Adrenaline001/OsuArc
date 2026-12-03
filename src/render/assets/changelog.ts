@@ -9,6 +9,19 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "0.1.10",
+    date: Date.parse("2026-12-03T00:00:00Z"),
+    changes: [
+      {
+        title: "osu! Profile setup",
+        changes: [
+          "Quick guide and Add API key actions from Home now take you directly to the osu! Profile section in Settings.",
+          "Improved the osu! Profile quick guide with clearer Legacy API key steps and warnings.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.1.9",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [
