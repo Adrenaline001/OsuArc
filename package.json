@@ -1,7 +1,7 @@
 {
     "name": "osuarc",
     "productName": "OsuArc",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "OsuArc - a modern osu! desktop companion for finding, collecting, and managing beatmaps.",
     "main": ".webpack/main/index.js",
     "repository": {
@@ -192,7 +192,7 @@
             "createDesktopShortcut": "always",
             "createStartMenuShortcut": true,
             "shortcutName": "OsuArc",
-            "artifactName": "OsuArc-Setup-1.0.exe",
+            "artifactName": "OsuArc-Setup-${version}.exe",
             "uninstallDisplayName": "OsuArc",
             "installerIcon": "src/render/assets/osuarc.ico",
             "uninstallerIcon": "src/render/assets/osuarc.ico",

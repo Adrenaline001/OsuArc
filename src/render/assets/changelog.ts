@@ -9,6 +9,19 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "1.1",
+    date: Date.parse("2026-12-04T00:00:00Z"),
+    changes: [
+      {
+        title: "Version bump & update checker fixes",
+        changes: [
+          "Bumped version to 1.1 (shown correctly in-app and on the Status page).",
+          "Fixed update checker hitting GitHub rate limit: automatic checks now run once per session with a 6-hour cooldown instead of on every window focus/visibility change.",
+          "Manual 'Check again' button still works on demand.",
+        ],
+      },
+    ],
+  },{
     version: "1.0",
     date: Date.parse("2026-12-04T00:00:00Z"),
     changes: [

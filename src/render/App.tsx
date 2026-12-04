@@ -29,7 +29,7 @@ const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 const App = () => {
-  const [version, setVersion] = useState("1.0.0")
+  const [version, setVersion] = useState("1.1.0")
   const { settings } = useSettings();
   const { state: updateState, check: checkForUpdates } = useUpdater();
 
@@ -39,21 +39,6 @@ const App = () => {
     })
     window.electron.listenForErrors((error) => toast.error(error))
   }, []);
-
-  useEffect(() => {
-    const run = () => { void checkForUpdates(); };
-    run();
-    const interval = window.setInterval(run, 30 * 60 * 1000);
-    const onFocus = () => run();
-    const onVisibility = () => { if (document.visibilityState === "visible") run(); };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [checkForUpdates]);
 
   const updateAvailable = updateState.phase === "available" && !!updateState.info?.updateAvailable;
 

@@ -25,9 +25,15 @@ const initialState: UpdateUiState = {
   info: null,
 };
 
+// Minimum time between automatic update checks (GitHub unauthenticated limit is 60/hr).
+const AUTO_CHECK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+
 export const useUpdater = () => {
   const [state, setState] = useState<UpdateUiState>(initialState);
   const busyRef = useRef(false);
+  const lastCheckRef = useRef<number>(0);
+
+  const now = () => Date.now();
 
   useEffect(() => {
     return window.electron.listenForUpdateProgress((progress: UpdateProgress) => {
@@ -45,6 +51,7 @@ export const useUpdater = () => {
     setState({ ...initialState, phase: "checking", message: "Checking GitHub Releases…" });
     try {
       const info = await window.electron.checkForUpdates();
+      lastCheckRef.current = now();
       if (!info.ok) {
         const next: UpdateUiState = {
           phase: "error",
@@ -88,6 +95,7 @@ export const useUpdater = () => {
     });
     try {
       const info = await window.electron.checkForUpdates();
+      lastCheckRef.current = now();
       if (!info.ok) {
         setState({ phase: "error", message: info.message || "Could not check for updates.", progress: null, info });
         return;
@@ -130,6 +138,21 @@ export const useUpdater = () => {
       busyRef.current = false;
     }
   }, []);
+
+  // Auto-check once on mount only (not on every focus / visibility change, which
+  // burns through GitHub's unauthenticated rate limit and causes "Check failed").
+  useEffect(() => {
+    const run = () => {
+      const since = now() - lastCheckRef.current;
+      if (since < AUTO_CHECK_COOLDOWN_MS) return;
+      void check();
+    };
+    run();
+    const interval = window.setInterval(run, 30 * 60 * 1000);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [check]);
 
   const openRelease = useCallback(() => {
     const url = state.info?.releaseUrl;
