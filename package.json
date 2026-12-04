@@ -181,7 +181,8 @@
                     ]
                 }
             ],
-            "icon": "src/render/assets/osuarc.ico"
+            "icon": "src/render/assets/osuarc.ico",
+            "signAndEditExecutable": false
         },
         "nsis": {
             "oneClick": false,
@@ -191,8 +192,11 @@
             "createDesktopShortcut": "always",
             "createStartMenuShortcut": true,
             "shortcutName": "OsuArc",
-            "artifactName": "OsuArc-Setup-${version}.exe",
-            "uninstallDisplayName": "OsuArc"
+            "artifactName": "OsuArc-Setup-1.0.exe",
+            "uninstallDisplayName": "OsuArc",
+            "installerIcon": "src/render/assets/osuarc.ico",
+            "uninstallerIcon": "src/render/assets/osuarc.ico",
+            "installerHeaderIcon": "src/render/assets/osuarc.ico"
         },
         "asarUnpack": [
             "**/node_modules/realm/**",
