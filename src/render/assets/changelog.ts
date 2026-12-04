@@ -9,6 +9,28 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "1.0.0",
+    date: Date.parse("2026-12-04T00:00:00Z"),
+    changes: [
+      {
+        title: "osu!stable + osu!lazer support",
+        changes: [
+          "Added full osu!lazer support alongside osu!stable, with auto-detection and a clear Stable/Lazer toggle in the app.",
+          "Home screen now shows both client download locations with browse/set controls, and the active client location is visible in Temporary Download Folder.",
+          "Downloads and Open in osu! are client-aware: stable uses Songs/import flow, lazer imports .osz files or opens osu:// links as fallback.",
+          "Owned beatmap detection supports lazer by reading local client.realm data read-only.",
+        ],
+      },
+      {
+        title: "Known lazer limitations",
+        changes: [
+          "Exact-difficulty auto-select and collections create/write/restart-from-app parity are not yet available in lazer mode.",
+          "Farm Finder PP remains based on the stable precomputed index and is shown as a reference in lazer mode.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.3",
     date: Date.parse("2026-12-03T00:00:00Z"),
     changes: [

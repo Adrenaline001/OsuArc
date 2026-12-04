@@ -116,18 +116,41 @@ export const handleDeleteDownload = (event: E, downloadId: string) => deleteDown
 
 export const handleMoveAllDownloads = async () => {
   const tempPath = await getTempPath();
+  if (!tempPath) return;
+  const mode = await (await import("../settings")).getOsuClientMode();
+  await fs.promises.mkdir(tempPath, { recursive: true }).catch(() => undefined);
+  const files = await fs.promises.readdir(tempPath).catch(() => [] as string[]);
+
+  if (mode === "lazer") {
+    const { shell } = await import("electron");
+    const { spawn } = await import("child_process");
+    const lazerExeCandidates = [
+      path.join(process.env.LOCALAPPDATA || "", "osulazer", "current", "osu!.exe"),
+      path.join(process.env.LOCALAPPDATA || "", "osulazer", "osu!.exe"),
+    ].filter(Boolean);
+    const lazerExe = lazerExeCandidates.find((p) => fs.existsSync(p));
+    for (const file of files) {
+      if (!file.toLowerCase().endsWith(".osz")) continue;
+      const oszPath = path.join(tempPath, file);
+      try {
+        if (lazerExe) {
+          const child = spawn(lazerExe, [oszPath], { detached: true, stdio: "ignore", windowsHide: true });
+          child.on("error", () => undefined); child.unref();
+        } else {
+          await shell.openPath(oszPath);
+        }
+      } catch {}
+    }
+    return;
+  }
+
   const songsPath = await getSongsFolder();
-
-  await fs.promises.mkdir(tempPath, { recursive: true });
+  if (!songsPath) return;
   await fs.promises.mkdir(songsPath, { recursive: true });
-
-  const files = await fs.promises.readdir(tempPath);
   await Promise.all(files.map(async file => {
     if (!file.toLowerCase().endsWith(".osz")) return;
-
     const oldPath = path.join(tempPath, file);
     const newPath = path.join(songsPath, file);
-
     try {
       await fs.promises.rename(oldPath, newPath);
     } catch (error: any) {

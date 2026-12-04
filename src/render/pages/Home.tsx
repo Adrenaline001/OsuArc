@@ -197,7 +197,7 @@ export const Home = () => {
   const navigate = useNavigate();
   const { online, metrics, loading: statusLoading } = useStatus();
   const { downloads } = useDownload();
-  const { settings, logoutOsuAccount } = useSettings();
+  const { settings, setOsuClientMode, logoutOsuAccount } = useSettings();
   const legacyKeyReady = LEGACY_KEY_PATTERN.test(String(settings.osuApiKey || "").trim());
   const [maps, setMaps] = useState<{ popular: HomeMap[]; played: HomeMap[]; recent: HomeMap[] }>({ popular: [], played: [], recent: [] });
   const [homeCoverVisit, setHomeCoverVisit] = useState(0);
@@ -1077,6 +1077,49 @@ export const Home = () => {
               <div className="flex items-center gap-2 text-[10px] text-slate-400">
                 <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-300" : "bg-slate-500"}`} />
                 {statusLoading ? "Checking services…" : online ? "Services online" : "Services offline"}
+              </div>
+
+              {/* osu! client toggle */}
+              <div className="relative inline-flex items-center rounded-2xl border border-white/20 bg-[#121826] p-1 shadow-[0_8px_32px_rgba(0,0,0,.5)] backdrop-blur-xl">
+                <div
+                  className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl border border-emerald-300/50 bg-emerald-500 shadow-[0_0_0_1px_rgba(16,185,129,.25),0_8px_20px_rgba(16,185,129,.45)] transition-all duration-300 ease-out ${
+                    settings.osuClientMode === "stable" ? "left-1" : "left-[calc(50%+3px)]"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => void setOsuClientMode("stable")}
+                  aria-label={settings.osuClientMode === "stable" ? "osu!stable (active)" : "Switch to osu!stable"}
+                  className={`relative z-10 flex min-w-[132px] items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-bold tracking-tight transition-colors duration-300 ${
+                    settings.osuClientMode === "stable" ? "text-white" : "text-slate-100 hover:text-white"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 shrink-0 rounded-full border transition-all duration-300 ${
+                      settings.osuClientMode === "stable"
+                        ? "border-white bg-white shadow-[0_0_8px_rgba(255,255,255,.95)]"
+                        : "border-red-300 bg-red-500 shadow-[0_0_8px_rgba(239,68,68,.8)]"
+                    }`}
+                  />
+                  <span className="whitespace-nowrap">osu!stable</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void setOsuClientMode("lazer")}
+                  aria-label={settings.osuClientMode === "lazer" ? "osu!lazer (active)" : "Switch to osu!lazer"}
+                  className={`relative z-10 flex min-w-[132px] items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-bold tracking-tight transition-colors duration-300 ${
+                    settings.osuClientMode === "lazer" ? "text-white" : "text-slate-100 hover:text-white"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 shrink-0 rounded-full border transition-all duration-300 ${
+                      settings.osuClientMode === "lazer"
+                        ? "border-white bg-white shadow-[0_0_8px_rgba(255,255,255,.95)]"
+                        : "border-red-300 bg-red-500 shadow-[0_0_8px_rgba(239,68,68,.8)]"
+                    }`}
+                  />
+                  <span className="whitespace-nowrap">osu!lazer</span>
+                </button>
               </div>
             </header>
 

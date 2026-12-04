@@ -15,6 +15,9 @@ module.exports = {
   resolve: {
     extensions: [".js", ".jsx", ".json", ".ts", ".tsx"],
   },
+  externals: {
+    realm: "commonjs realm",
+  },
 
   plugins: plugins,
 };

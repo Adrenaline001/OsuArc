@@ -2,52 +2,94 @@ import { SettingType } from './../../models/settings';
 import settings from "electron-settings";
 import { SettingsObject } from "../../global";
 import { window } from '../../main'
-import { BrowserWindow, dialog } from "electron";
+import { BrowserWindow, dialog, shell } from "electron";
 import { spawn } from "child_process";
 import { createHash } from "crypto";
 import { beatmapIds, loadBeatmaps } from "../beatmaps";
 import { checkCollections } from "../collection/collection";
 import { readBeatmapFromArchive } from "../download/video";
 import { E } from "./main";
-import { checkValidPath, checkValidTempPath, getDefaultTempPath, getDownloadPath, getSongsFolder, getTempPath, normalizeOsuPath, resolveOsuPath } from "../settings";
-import { detectOsuInstallPath } from "../osuPath";
+import {
+  checkValidPath,
+  checkValidTempPath,
+  getActiveOsuPath,
+  getDefaultTempPath,
+  getDownloadPath,
+  getLazerOsuPath,
+  getOsuClientMode,
+  getSongsFolder,
+  getStableOsuPath,
+  getTempPath,
+  normalizeOsuClientMode,
+  normalizeOsuPath,
+  resolveLazerOsuPath,
+  resolveOsuPath,
+  resolveStableOsuPath,
+  setOsuClientMode,
+} from "../settings";
+import { detectLazerOsuInstallPath, detectStableOsuInstallPath } from "../osuPath";
 import { clearOsuProfileCaches } from "./osuProfile";
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-export const handleGetSettings = async () => {
+﻿export const handleGetSettings = async () => {
   await loadBeatmaps();
   const data = await settings.get();
-  const savedPath = normalizeOsuPath(data['path'] as string || "");
-  // Accept the folder even when osu!.exe is not next to Songs (portable or
-  // Steam installs), and remember the resolved folder so the UI shows it.
-  const resolvedPath = savedPath ? await resolveOsuPath(savedPath) : "";
-  let osuPath = resolvedPath || savedPath;
-  let validPath = Boolean(resolvedPath);
+  const mode = normalizeOsuClientMode(data["osuClientMode"]);
+  let stablePath = normalizeOsuPath((data["stablePath"] as string) || "");
+  let lazerPath = normalizeOsuPath((data["lazerPath"] as string) || "");
+  const legacyPath = normalizeOsuPath((data["path"] as string) || "");
 
-  if (resolvedPath && resolvedPath !== savedPath) {
-    await settings.set("path", resolvedPath);
-    await loadBeatmaps();
+  // Backward compat: old single-path installs.
+  if (!stablePath && !lazerPath && legacyPath) {
+    const stableResolved = await resolveStableOsuPath(legacyPath);
+    const lazerResolved = !stableResolved ? await resolveLazerOsuPath(legacyPath) : "";
+    if (stableResolved) stablePath = stableResolved;
+    if (lazerResolved) lazerPath = lazerResolved;
   }
 
-  // A fresh PC has no saved path, and a copied settings file may point at the
-  // previous owner's drive. Detect this machine's install before downloads run.
-  if (!validPath) {
-    const detected = await detectOsuInstallPath();
-    if (detected) {
-      osuPath = detected;
-      validPath = true;
-      await settings.set("path", detected);
-      await loadBeatmaps();
-      const customTempPath = await settings.get("tempPath") as string;
-      if (customTempPath && !(await checkValidTempPath(customTempPath))) {
-        await settings.unset("tempPath");
-      }
-    }
+  stablePath = stablePath ? (await resolveStableOsuPath(stablePath)) || stablePath : "";
+  lazerPath = lazerPath ? (await resolveLazerOsuPath(lazerPath)) || lazerPath : "";
+
+  if (!stablePath) {
+    const detected = await detectStableOsuInstallPath();
+    if (detected) stablePath = detected;
+  }
+  if (!lazerPath) {
+    const detected = await detectLazerOsuInstallPath();
+    if (detected) lazerPath = detected;
   }
 
-  return { ...data, path: osuPath, validPath, sets: beatmapIds.size };
+  let nextMode = mode;
+  if (nextMode === "lazer" && !lazerPath && stablePath) nextMode = "stable";
+  if (nextMode === "stable" && !stablePath && lazerPath) nextMode = "lazer";
+
+  const activePath = nextMode === "lazer" ? lazerPath : stablePath;
+  const validPath = Boolean(activePath);
+
+  // Persist normalized/detected paths so UI and other modules stay in sync.
+  if ((data["osuClientMode"] as string) !== nextMode) await settings.set("osuClientMode", nextMode);
+  if ((data["stablePath"] as string || "") !== stablePath) await settings.set("stablePath", stablePath);
+  if ((data["lazerPath"] as string || "") !== lazerPath) await settings.set("lazerPath", lazerPath);
+  if ((data["path"] as string || "") !== activePath) await settings.set("path", activePath);
+
+  if (validPath) await loadBeatmaps();
+
+  const customTempPath = await settings.get("tempPath") as string;
+  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+    await settings.unset("tempPath");
+  }
+
+  return {
+    ...data,
+    osuClientMode: nextMode,
+    stablePath,
+    lazerPath,
+    path: activePath,
+    validPath,
+    sets: beatmapIds.size,
+  };
 };
 
 export const handleSetSettings = (event: E, s: SettingsObject) => settings.set(s);
@@ -440,6 +482,47 @@ const selectExactDifficultyByChecksum = async (
  * replay selection starts immediately alongside it. No F5 refresh, manual
  * extraction, close, or restart is involved.
  */
+const findLazerExe = async (lazerPath: string) => {
+  const candidates = [
+    path.join(process.env.LOCALAPPDATA || "", "osulazer", "current", "osu!.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "osulazer", "osu!.exe"),
+  ];
+  for (const c of candidates) if (c && await pathExists(c)) return c;
+  const parent = path.dirname(lazerPath);
+  const near = [path.join(parent, "osu!.exe"), path.join(parent, "current", "osu!.exe")];
+  for (const c of near) if (await pathExists(c)) return c;
+  return "";
+};
+
+const openInLazer = async (setId: number, beatmapId?: number, archivePath?: string): Promise<OpenBeatmapInOsuResult> => {
+  const lazerPath = await getLazerOsuPath();
+  if (!lazerPath) return { ok: false, message: "Set a valid osu!lazer folder in Settings first." };
+  // Prefer importing/opening the local .osz when available.
+  if (archivePath && await pathExists(archivePath)) {
+    const lazerExe = await findLazerExe(lazerPath);
+    if (lazerExe) {
+      const child = spawn(lazerExe, [archivePath], { detached: true, stdio: "ignore", windowsHide: true });
+      child.on("error", () => undefined);
+      child.unref();
+      return { ok: true, path: archivePath };
+    }
+    try {
+      await shell.openPath(archivePath);
+      return { ok: true, path: archivePath };
+    } catch (e: any) {
+      return { ok: false, message: e?.message || "Could not open the map in osu!lazer." };
+    }
+  }
+  // Fallback: osu:// beatmap link (opens in lazer if registered).
+  const url = beatmapId ? `osu://b/${beatmapId}` : `osu://s/${setId}`;
+  try {
+    await shell.openExternal(url);
+    return { ok: true, path: url };
+  } catch (e: any) {
+    return { ok: false, message: e?.message || "Could not open the map in osu!lazer." };
+  }
+};
+
 export const handleOpenBeatmapFileInOsu = async (
   event: E,
   setId: number,
@@ -447,81 +530,49 @@ export const handleOpenBeatmapFileInOsu = async (
   version?: string,
 ): Promise<OpenBeatmapInOsuResult> => {
   const set = Math.round(Number(setId));
-  const hasBeatmap = beatmapId !== undefined && beatmapId !== null &&
-    Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
+  const hasBeatmap = beatmapId !== undefined && beatmapId !== null && Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
   const map = hasBeatmap ? Math.round(Number(beatmapId)) : undefined;
-  if (!Number.isFinite(set) || set <= 0) {
-    return { ok: false, message: "Invalid beatmap set." };
-  }
-  if (process.platform !== "win32") {
-    return { ok: false, message: "Opening osu! is only available on Windows." };
-  }
+  if (!Number.isFinite(set) || set <= 0) return { ok: false, message: "Invalid beatmap set." };
+  if (process.platform !== "win32") return { ok: false, message: "Opening osu! is only available on Windows." };
 
-  const osuDir = normalizeOsuPath(String(settings.getSync("path") || ""));
-  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
-  if (!exe || !await pathExists(exe)) {
-    return { ok: false, message: "Set a valid osu! folder in Settings first." };
-  }
-
+  const mode = await getOsuClientMode();
   const archiveName = `${set}.osz`;
   const songsDir = await getSongsFolder();
   let archivePath: string | undefined;
-  for (const directory of [await getDownloadPath(), songsDir]) {
+  for (const directory of [await getDownloadPath(), songsDir, await getTempPath()]) {
     const candidate = path.join(directory, archiveName);
-    if (await pathExists(candidate)) {
-      archivePath = candidate;
-      break;
-    }
+    if (await pathExists(candidate)) { archivePath = candidate; break; }
   }
 
-  // The set may have been imported before the auto-open fired. In that case the
-  // replay-only path is enough and there is no archive left to double-click.
-  if (!archivePath) {
-    return handleOpenBeatmapInOsu(event, set, map, version);
-  }
+  if (mode === "lazer") return openInLazer(set, map, archivePath);
+
+  const osuDir = await getStableOsuPath();
+  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
+  if (!exe || !await pathExists(exe)) return { ok: false, message: "Set a valid osu!stable folder in Settings first." };
+
+  if (!archivePath) return handleOpenBeatmapInOsu(event, set, map, version);
 
   let difficulty;
-  try {
-    difficulty = await readBeatmapFromArchive(archivePath, map, version);
-  } catch (e: any) {
-    return {
-      ok: false,
-      message: `Could not read the downloaded beatmap archive. ${e?.message || ""}`.trim(),
-    };
+  try { difficulty = await readBeatmapFromArchive(archivePath, map, version); } catch (e: any) {
+    return { ok: false, message: `Could not read the downloaded beatmap archive. ${e?.message || ""}`.trim() };
   }
-  if (!difficulty) {
-    return { ok: false, message: "That difficulty was not found in the downloaded map." };
-  }
+  if (!difficulty) return { ok: false, message: "That difficulty was not found in the downloaded map." };
   const checksum = createHash("md5").update(difficulty.data).digest("hex");
 
-  // Same command Explorer's .osz association uses: osu!.exe "<archive>".
-  // A running osu! receives the argument; a closed osu! starts with it.
   launchOsuWithFile(exe, osuDir, archivePath);
-
-  // The checksum comes from the archive, so the replay can start at the same
-  // time as the import instead of waiting for osu! to finish extracting it.
   let selected = await selectExactDifficultyByChecksum(osuDir, checksum);
   if (!selected.ok) {
-    // If the game had not indexed the new map yet, retry as soon as its .osu
-    // appears in Songs. Still no refresh or restart.
     let folder = await waitForValue(() => findBeatmapSetFolder(songsDir, set), 12_000, 250);
-    let localPath = folder
-      ? await findDifficultyFile(path.join(songsDir, folder.name), map, version)
-      : undefined;
+    let localPath = folder ? await findDifficultyFile(path.join(songsDir, folder.name), map, version) : undefined;
     if (!localPath) {
       localPath = await waitForValue(async () => {
         const current = await findBeatmapSetFolder(songsDir, set);
-        return current
-          ? await findDifficultyFile(path.join(songsDir, current.name), map, version)
-          : undefined;
+        return current ? await findDifficultyFile(path.join(songsDir, current.name), map, version) : undefined;
       }, 8_000, 250);
     }
     if (localPath) {
       const localRaw = await fs.promises.readFile(localPath);
-      selected = await selectExactDifficultyByChecksum(
-        osuDir,
-        createHash("md5").update(localRaw).digest("hex"),
-      );
+      selected = await selectExactDifficultyByChecksum(osuDir, createHash("md5").update(localRaw).digest("hex"));
     }
   }
 
@@ -529,15 +580,9 @@ export const handleOpenBeatmapFileInOsu = async (
     if (/multiplayer|not supported in multiplayer/i.test(selected.message || "")) {
       return { ok: false, message: "Can't auto-select maps while in multiplayer. The map is installed - select it in the lobby." };
     }
-    // Fallback: launch the extracted .osu directly when available.
     const folder = await findBeatmapSetFolder(songsDir, set);
-    const localPath = folder
-      ? await findDifficultyFile(path.join(songsDir, folder.name), map, version)
-      : undefined;
-    if (localPath) {
-      launchOsuWithFile(exe, osuDir, localPath);
-      return { ok: true, path: localPath };
-    }
+    const localPath = folder ? await findDifficultyFile(path.join(songsDir, folder.name), map, version) : undefined;
+    if (localPath) { launchOsuWithFile(exe, osuDir, localPath); return { ok: true, path: localPath }; }
     return { ok: false, message: selected.message };
   }
   return { ok: true, path: archivePath };
@@ -550,84 +595,83 @@ export const handleOpenBeatmapInOsu = async (
   version?: string,
 ): Promise<OpenBeatmapInOsuResult> => {
   const set = Math.round(Number(setId));
-  const hasBeatmap = beatmapId !== undefined && beatmapId !== null &&
-    Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
+  const hasBeatmap = beatmapId !== undefined && beatmapId !== null && Number.isFinite(Number(beatmapId)) && Number(beatmapId) > 0;
   const map = hasBeatmap ? Math.round(Number(beatmapId)) : undefined;
-  if (!Number.isFinite(set) || set <= 0) {
-    return { ok: false, message: "Invalid beatmap set." };
-  }
-  if (process.platform !== "win32") {
-    return { ok: false, message: "Opening osu! is only available on Windows." };
+  if (!Number.isFinite(set) || set <= 0) return { ok: false, message: "Invalid beatmap set." };
+  if (process.platform !== "win32") return { ok: false, message: "Opening osu! is only available on Windows." };
+
+  const mode = await getOsuClientMode();
+  if (mode === "lazer") {
+    // Try to find local .osz, otherwise open osu:// link
+    const archiveName = `${set}.osz`;
+    let archivePath: string | undefined;
+    for (const dir of [await getDownloadPath(), await getSongsFolder(), await getTempPath()]) {
+      const c = path.join(dir, archiveName);
+      if (await pathExists(c)) { archivePath = c; break; }
+    }
+    return openInLazer(set, map, archivePath);
   }
 
-  const osuDir = String(settings.getSync("path") || "");
+  const osuDir = await getStableOsuPath();
   const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
   let exeExists = false;
-  if (exe) {
-    try {
-      exeExists = (await fs.promises.stat(exe)).isFile();
-    } catch {
-      exeExists = false;
-    }
-  }
-  if (!exeExists || !osuDir) {
-    return { ok: false, message: "Set a valid osu! folder in Settings first." };
-  }
+  if (exe) { try { exeExists = (await fs.promises.stat(exe)).isFile(); } catch { exeExists = false; } }
+  if (!exeExists || !osuDir) return { ok: false, message: "Set a valid osu!stable folder in Settings first." };
 
   let scriptPath: string | undefined;
   let replayPath: string | undefined;
   try {
     const songsDir = await getSongsFolder();
     const setFolder = await findBeatmapSetFolder(songsDir, set);
-    if (!setFolder) {
-      return {
-        ok: false,
-        message: "That beatmap set is not installed in your osu! Songs folder yet.",
-      };
-    }
-
-    const filePath = await findDifficultyFile(
-      path.join(songsDir, setFolder.name),
-      map,
-      version,
-    );
-    if (!filePath) {
-      return {
-        ok: false,
-        message: "That difficulty is not installed in your osu! Songs folder yet.",
-      };
-    }
+    if (!setFolder) return { ok: false, message: "That beatmap set is not installed in your osu! Songs folder yet." };
+    const filePath = await findDifficultyFile(path.join(songsDir, setFolder.name), map, version);
+    if (!filePath) return { ok: false, message: "That difficulty is not installed in your osu! Songs folder yet." };
 
     const raw = await fs.promises.readFile(filePath);
     const checksum = createHash("md5").update(raw).digest("hex");
-
     const unique = `${Date.now()}-${process.pid.toString(16)}`;
     scriptPath = path.join(os.tmpdir(), `bbd-replay-${unique}.ps1`);
     replayPath = path.join(os.tmpdir(), `bbd-replay-${unique}.osr`);
     await fs.promises.writeFile(scriptPath, OSU_REPLAY_SCRIPT, "utf8");
     await fs.promises.writeFile(replayPath, createReplayBuffer(checksum));
-
     const result = await runReplayScript(scriptPath, osuDir, replayPath, checksum);
     if (result.code !== 0) {
       const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || "";
-      // In multiplayer, replay import/select is unreliable and .osu launch can
-      // trigger an osu! "unknown filetype" error. Just report clearly.
-      if (/multiplayer/i.test(detail)) {
-        return { ok: false, message: "Can't auto-select maps while in multiplayer. The map is installed - select it in the lobby." };
-      }
-      // Fallback: launching the .osu file directly at least opens/selects it in osu! stable.
+      if (/multiplayer/i.test(detail)) return { ok: false, message: "Can't auto-select maps while in multiplayer. The map is installed - select it in the lobby." };
       launchOsuWithFile(exe, osuDir, filePath);
       return { ok: true, path: filePath };
     }
     return { ok: true, path: filePath };
   } catch (e: any) {
-    return {
-      ok: false,
-      message: `Could not open the local beatmap file. ${e?.message || ""}`.trim(),
-    };
+    return { ok: false, message: `Could not open the local beatmap file. ${e?.message || ""}`.trim() };
   } finally {
     if (scriptPath) await fs.promises.unlink(scriptPath).catch(() => undefined);
     if (replayPath) await fs.promises.unlink(replayPath).catch(() => undefined);
+  }
+};
+
+export const handleRestartOsu = async (_event: E): Promise<{ ok: boolean; message?: string }> => {
+  if (process.platform !== "win32") return { ok: false, message: "Restarting osu! is only available on Windows." };
+  const mode = await getOsuClientMode();
+  if (mode === "lazer") return { ok: false, message: "Restarting osu!lazer from OsuArc is not supported yet. Restart lazer manually." };
+  const osuDir = await getStableOsuPath();
+  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
+  if (!osuDir || !fs.existsSync(exe)) return { ok: false, message: "Set a valid osu!stable folder in Settings first." };
+
+  const unique = `${Date.now()}-${process.pid.toString(16)}`;
+  const scriptPath = path.join(os.tmpdir(), `bbd-osu-restart-${unique}.ps1`);
+  try {
+    await fs.promises.writeFile(scriptPath, OSU_RESTART_SCRIPT, "utf8");
+    const result = await runOsuRestartScript(scriptPath, osuDir);
+    if (result.code !== 0) {
+      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
+      return { ok: false, message: `Could not restart osu!.${detail ? ` ${detail}` : ""}`.trim() };
+    }
+    return { ok: true };
+  } catch (e: any) {
+    return { ok: false, message: `Could not restart osu!. ${e?.message || ""}`.trim() };
+  } finally {
+    await fs.promises.unlink(scriptPath).catch(() => undefined);
   }
 };
 
@@ -638,39 +682,12 @@ export interface PrepareBeatmapResult {
   extracted?: boolean;
 }
 
-/**
- * Restart osu! so a freshly written collection.db is reloaded. Used only by
- * collection downloads, never by plain beatmap downloads.
- */
-export const handleRestartOsu = async (_event: E): Promise<{ ok: boolean; message?: string }> => {
-  if (process.platform !== "win32") {
-    return { ok: false, message: "Restarting osu! is only available on Windows." };
-  }
-
-  const osuDir = normalizeOsuPath(String(settings.getSync("path") || ""));
-  const exe = osuDir ? path.join(osuDir, "osu!.exe") : "";
-  if (!osuDir || !fs.existsSync(exe)) {
-    return { ok: false, message: "Set a valid osu! folder in Settings first." };
-  }
-
-  const unique = `${Date.now()}-${process.pid.toString(16)}`;
-  const scriptPath = path.join(os.tmpdir(), `bbd-osu-restart-${unique}.ps1`);
-  try {
-    await fs.promises.writeFile(scriptPath, OSU_RESTART_SCRIPT, "utf8");
-    const result = await runOsuRestartScript(scriptPath, osuDir);
-    if (result.code !== 0) {
-      const detail = result.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
-      return {
-        ok: false,
-        message: `Could not restart osu!.${detail ? ` ${detail}` : ""}`.trim(),
-      };
-    }
-    return { ok: true };
-  } catch (e: any) {
-    return { ok: false, message: `Could not restart osu!. ${e?.message || ""}`.trim() };
-  } finally {
-    await fs.promises.unlink(scriptPath).catch(() => undefined);
-  }
+const syncActivePath = async (mode?: any) => {
+  const resolvedMode = normalizeOsuClientMode(mode ?? await settings.get("osuClientMode"));
+  const active = resolvedMode === "lazer" ? await getLazerOsuPath() : await getStableOsuPath();
+  await settings.set("path", active);
+  await loadBeatmaps();
+  return [Boolean(active), beatmapIds.size, active] as [boolean, number, string];
 };
 
 export const handleSetSetting = async <T extends keyof SettingType>(event: E, key: T, value: Parameters<SettingType[T]>[0]) => {
@@ -679,8 +696,19 @@ export const handleSetSetting = async <T extends keyof SettingType>(event: E, ke
       return settings.set("darkMode", value);
     case "maxConcurrentDownloads":
       return settings.set("maxConcurrentDownloads", value);
-    case "path":
-      return await handleSetPath(value as string);
+    case "path": {
+      const mode = await getOsuClientMode();
+      return mode === "lazer" ? await handleSetLazerPath(value as string) : await handleSetStablePath(value as string);
+    }
+    case "stablePath":
+      return await handleSetStablePath(value as string);
+    case "lazerPath":
+      return await handleSetLazerPath(value as string);
+    case "osuClientMode": {
+      const next = normalizeOsuClientMode(value);
+      await setOsuClientMode(next);
+      return await syncActivePath(next);
+    }
     case "altPath":
       return await handleSetAltPath(value as string);
     case "altPathEnabled":
@@ -689,18 +717,16 @@ export const handleSetSetting = async <T extends keyof SettingType>(event: E, ke
       return settings.set("temp", value);
     case "tempPath": {
       const selected = typeof value === "string" ? value : "";
-      // If the selected folder is actually an osu! install (a common mistake
-      // in this picker), use it as the osu! path and keep temp downloads in a
-      // dedicated subfolder instead of the osu! root.
       const osuRoot = selected ? await resolveOsuPath(selected) : "";
       if (!osuRoot) return settings.set("tempPath", selected);
 
-      const current = normalizeOsuPath(await settings.get("path") as string || "");
-      const currentValid = current ? await checkValidPath(current) : false;
-      if (!currentValid) {
-        await settings.set("path", osuRoot);
-        await loadBeatmaps();
-      }
+      const mode = normalizeOsuClientMode(await settings.get("osuClientMode"));
+      const stable = await resolveStableOsuPath(osuRoot);
+      const lazer = !stable ? await resolveLazerOsuPath(osuRoot) : "";
+      if (stable) await settings.set("stablePath", stable);
+      if (lazer) await settings.set("lazerPath", lazer);
+      if (stable || lazer) await setOsuClientMode(stable ? "stable" : "lazer");
+      await syncActivePath(stable ? "stable" : lazer ? "lazer" : mode);
 
       const tempPath = path.join(osuRoot, "osuarc-temp");
       await fs.promises.mkdir(tempPath, { recursive: true }).catch(() => undefined);
@@ -732,11 +758,17 @@ export const handleGetOwnedBeatmapIds = async () => {
 
 export const handleCheckCollections = checkCollections
 
-export const handleSetPath = async (selectedPath: string) => {
-  const osuPath = await resolveOsuPath(selectedPath);
+const syncTempPathValidity = async () => {
+  const customTempPath = await settings.get("tempPath") as string;
+  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
+    await settings.unset("tempPath");
+  }
+};
 
+export const handleSetStablePath = async (selectedPath: string) => {
+  const osuPath = await resolveStableOsuPath(selectedPath);
   if (!osuPath) {
-    window?.webContents.send("error", "Could not find osu! in the selected folder. Pick the folder that contains osu!.exe, Songs, or collection.db.");
+    window?.webContents.send("error", "Could not find osu!stable in the selected folder. Pick the folder that contains osu!.exe, Songs, or collection.db.");
     return [false, 0, ""];
   }
 
@@ -749,32 +781,39 @@ export const handleSetPath = async (selectedPath: string) => {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
-  await settings.set("path", osuPath);
-  const customTempPath = await settings.get("tempPath") as string;
-  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
-    await settings.unset("tempPath");
-  }
-  await loadBeatmaps();
+  await settings.set("stablePath", osuPath);
+  if ((await getOsuClientMode()) !== "lazer") await setOsuClientMode("stable");
+  await syncTempPathValidity();
+  return await syncActivePath(await getOsuClientMode());
+};
 
-  return [true, beatmapIds.size, osuPath]
-}
-
-export const handleSetAltPath = async (path: string): Promise<number> => {
-  await settings.set("altPath", path);
-  const customTempPath = await settings.get("tempPath") as string;
-  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
-    await settings.unset("tempPath");
+export const handleSetLazerPath = async (selectedPath: string) => {
+  const osuPath = await resolveLazerOsuPath(selectedPath);
+  if (!osuPath) {
+    window?.webContents.send("error", "Could not find osu!lazer in the selected folder. Pick the folder that contains client.realm (usually %APPDATA%\\osu).");
+    return [false, 0, ""];
   }
+  await settings.set("lazerPath", osuPath);
+  await setOsuClientMode("lazer");
+  await syncTempPathValidity();
+  return await syncActivePath("lazer");
+};
+
+export const handleSetPath = async (selectedPath: string) => {
+  const mode = await getOsuClientMode();
+  return mode === "lazer" ? handleSetLazerPath(selectedPath) : handleSetStablePath(selectedPath);
+};
+
+export const handleSetAltPath = async (altPath: string): Promise<number> => {
+  await settings.set("altPath", altPath);
+  await syncTempPathValidity();
   await loadBeatmaps();
   return beatmapIds.size
 }
 
 export const handleSetAltPathEnabled = async (enabled: boolean) => {
   await settings.set("altPathEnabled", enabled);
-  const customTempPath = await settings.get("tempPath") as string;
-  if (customTempPath && !(await checkValidTempPath(customTempPath))) {
-    await settings.unset("tempPath");
-  }
+  await syncTempPathValidity();
   await loadBeatmaps();
   return beatmapIds.size;
 }

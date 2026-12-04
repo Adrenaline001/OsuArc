@@ -1,3 +1,5 @@
+export type OsuClientMode = "stable" | "lazer";
+
 export type SettingType = {
   darkMode: (value: boolean) => Promise<void>
   maxConcurrentDownloads: (value: number) => Promise<void>
@@ -9,4 +11,7 @@ export type SettingType = {
   autoTemp: (value: boolean) => Promise<void>
   osuApiKey: (value: string) => Promise<void>
   osuUsername: (value: string) => Promise<void>
+  osuClientMode: (value: OsuClientMode) => Promise<[boolean, number, string]>
+  stablePath: (value: string) => Promise<[boolean, number, string]>
+  lazerPath: (value: string) => Promise<[boolean, number, string]>
 }

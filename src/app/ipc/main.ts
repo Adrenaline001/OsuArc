@@ -104,19 +104,19 @@ ipcMain.handle("restart-app", () => {
   if (!app.isPackaged) {
     try {
       const clientDir = path.resolve(__dirname, "..", "..");
-      const forwardedArgs = process.argv.slice(2).filter((arg) => !arg.startsWith("--type="));
-      // Yarn 1 consumes the first "--", so Electron args need a second separator.
-      const startArgs = ["start", ...(forwardedArgs.length ? ["--", "--", ...forwardedArgs] : [])];
-      const command = process.platform === "win32" ? "npm.cmd" : "npm";
-      const child = spawn(command, startArgs, {
-        shell: process.platform === "win32",
+      // Spawn `npm start` detached so a fresh Electron/dev server instance
+      // launches before this one exits. Use `npm` (not `npm.cmd`) so the
+      // shell resolves it via PATHEXT on Windows.
+      const child = spawn("npm", ["start"], {
+        shell: true,
         cwd: clientDir,
         detached: true,
         stdio: "ignore",
         env: process.env,
       });
       child.unref();
-      setTimeout(() => app.exit(0), 300);
+      // Give the new process time to bind its window before exiting this one.
+      setTimeout(() => app.exit(0), 2000);
       return { ok: true, dev: true };
     } catch (e: any) {
       return { ok: false, dev: true, message: `Dev restart failed: ${e?.message || e}. Stop the app and run npm start manually.` };

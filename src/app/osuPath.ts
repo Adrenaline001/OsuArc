@@ -4,7 +4,12 @@ import os from "os";
 import path from "path";
 import { promisify } from "util";
 import settings from "electron-settings";
-import { normalizeOsuPath, resolveOsuPath } from "./settings";
+import {
+  normalizeOsuPath,
+  resolveLazerOsuPath,
+  resolveOsuPath,
+  resolveStableOsuPath,
+} from "./settings";
 
 const execFileAsync = promisify(execFile);
 
@@ -128,13 +133,21 @@ const commonCandidates = (): string[] => {
   ];
 };
 
-/**
- * Finds the current computer's osu! installation. Never returns a bundled or
- * previously shared path: every candidate is checked on this machine first.
- */
-export const detectOsuInstallPath = async (): Promise<string> => {
-  const saved = normalizeOsuPath(cleanPath(String(settings.getSync("path") || "")));
-  if (saved && await isValidOsuInstall(saved)) return saved;
+const commonLazerCandidates = (): string[] => {
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+  return [
+    path.join(appData, "osu"),
+    path.join(localAppData, "osulazer"),
+  ];
+};
+
+/** Finds this machine's osu!stable installation. */
+export const detectStableOsuInstallPath = async (): Promise<string> => {
+  const saved = normalizeOsuPath(cleanPath(String(settings.getSync("stablePath") || settings.getSync("path") || "")));
+  const savedResolved = saved ? await resolveStableOsuPath(saved) : "";
+  if (savedResolved) return savedResolved;
 
   const candidates = [
     ...(await runningOsuCandidate()),
@@ -145,7 +158,7 @@ export const detectOsuInstallPath = async (): Promise<string> => {
 
   const seen = new Set<string>();
   for (const candidate of candidates) {
-    const resolved = await resolveOsuPath(cleanPath(candidate));
+    const resolved = await resolveStableOsuPath(cleanPath(candidate));
     if (!resolved) continue;
     const key = resolved.toLowerCase();
     if (seen.has(key)) continue;
@@ -154,4 +167,33 @@ export const detectOsuInstallPath = async (): Promise<string> => {
   }
 
   return "";
+};
+
+/** Finds this machine's osu!lazer data/install. */
+export const detectLazerOsuInstallPath = async (): Promise<string> => {
+  const saved = normalizeOsuPath(cleanPath(String(settings.getSync("lazerPath") || settings.getSync("path") || "")));
+  const savedResolved = saved ? await resolveLazerOsuPath(saved) : "";
+  if (savedResolved) return savedResolved;
+
+  const candidates = commonLazerCandidates();
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    const resolved = await resolveLazerOsuPath(cleanPath(candidate));
+    if (!resolved) continue;
+    const key = resolved.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    return resolved;
+  }
+  return "";
+};
+
+/**
+ * Finds the current computer's osu! installation. Never returns a bundled or
+ * previously shared path: every candidate is checked on this machine first.
+ */
+export const detectOsuInstallPath = async (): Promise<string> => {
+  const mode = String(settings.getSync("osuClientMode") || "stable");
+  if (mode === "lazer") return (await detectLazerOsuInstallPath()) || (await detectStableOsuInstallPath());
+  return (await detectStableOsuInstallPath()) || (await detectLazerOsuInstallPath());
 };

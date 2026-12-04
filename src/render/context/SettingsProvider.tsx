@@ -29,9 +29,14 @@ interface UiPreferences {
   showCollectorSkins: boolean;
 }
 
+export type OsuClientMode = "stable" | "lazer";
+
 interface SettingsObject {
   darkMode: boolean;
   path: string;
+  stablePath: string;
+  lazerPath: string;
+  osuClientMode: OsuClientMode;
   altPath: string;
   altPathEnabled: boolean;
   beatmapSetCount: number;
@@ -50,6 +55,9 @@ export interface Settings {
 
   toggleDarkMode: (on?: boolean) => void
   setPath: (path: string) => void;
+  setStablePath: (path: string) => Promise<void>;
+  setLazerPath: (path: string) => Promise<void>;
+  setOsuClientMode: (mode: OsuClientMode) => Promise<void>;
   refreshSettings: () => Promise<void>;
   setAltPathEnabled: (enabled: boolean) => void;
   setAltPath: (path: string) => void;
@@ -104,6 +112,9 @@ const defaultContext: Settings = {
   settings: {
     darkMode: true,
     path: "",
+    stablePath: "",
+    lazerPath: "",
+    osuClientMode: "stable",
     altPath: "",
     altPathEnabled: false,
     beatmapSetCount: 0,
@@ -119,6 +130,9 @@ const defaultContext: Settings = {
 
   toggleDarkMode: () => null,
   setPath: () => null,
+  setStablePath: async () => {},
+  setLazerPath: async () => {},
+  setOsuClientMode: async () => {},
   refreshSettings: async () => {},
   setAltPathEnabled: () => null,
   setAltPath: () => null,
@@ -152,6 +166,9 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         ...prev,
         darkMode: res.darkMode as boolean ?? true,
         path: res.path as string ?? "",
+        stablePath: res.stablePath as string ?? "",
+        lazerPath: res.lazerPath as string ?? "",
+        osuClientMode: (res.osuClientMode as OsuClientMode) ?? "stable",
         altPath: res.altPath as string ?? "",
         altPathEnabled: res.altPathEnabled as boolean ?? false,
         beatmapSetCount: res.sets as number ?? 0,
@@ -180,14 +197,38 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
     setSettings(prev => ({ ...prev, darkMode: newValue }))
   };
 
-  const handleSetPath = async (path: string) => {
-    const [validPath, beatmapSetCount, resolvedPath] = await window.electron.setSetting("path", path)
-    setSettings(prev => ({
+  const applyPathResult = (prev: any, result: any, fallbackPath?: string) => {
+    const [validPath, beatmapSetCount, resolvedPath] = result || [false, 0, ""];
+    return {
       ...prev,
-      path: typeof resolvedPath === "string" && resolvedPath ? resolvedPath : path,
-      validPath,
-      beatmapSetCount
-    }))
+      path: typeof resolvedPath === "string" && resolvedPath ? resolvedPath : (fallbackPath ?? prev.path),
+      validPath: Boolean(validPath),
+      beatmapSetCount: Number(beatmapSetCount) || 0,
+    };
+  };
+
+  const handleSetPath = async (path: string) => {
+    const result = await window.electron.setSetting("path", path)
+    setSettings(prev => applyPathResult(prev, result, path))
+    await loadSettings();
+  }
+
+  const handleSetStablePath = async (path: string) => {
+    const result = await window.electron.setSetting("stablePath", path)
+    setSettings(prev => ({ ...applyPathResult(prev, result), stablePath: (result?.[2] as string) || path }))
+    await loadSettings();
+  }
+
+  const handleSetLazerPath = async (path: string) => {
+    const result = await window.electron.setSetting("lazerPath", path)
+    setSettings(prev => ({ ...applyPathResult(prev, result), lazerPath: (result?.[2] as string) || path }))
+    await loadSettings();
+  }
+
+  const handleSetOsuClientMode = async (mode: OsuClientMode) => {
+    const result = await window.electron.setSetting("osuClientMode", mode)
+    setSettings(prev => ({ ...applyPathResult(prev, result), osuClientMode: mode }))
+    await loadSettings();
   }
 
   const handleSetAltPath = async (path: string) => {
@@ -254,6 +295,9 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         settings,
         toggleDarkMode,
         setPath: handleSetPath,
+        setStablePath: handleSetStablePath,
+        setLazerPath: handleSetLazerPath,
+        setOsuClientMode: handleSetOsuClientMode,
         refreshSettings: loadSettings,
         setAltPathEnabled: handleSetAltPathEnabled,
         setAltPath: handleSetAltPath,

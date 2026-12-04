@@ -1,12 +1,17 @@
-import settings from "electron-settings";
+﻿import settings from "electron-settings";
 import { cloneDeep } from "lodash";
 import { readCollections, writeCollections } from "./parse";
 import axios from "axios";
 import { serverUri } from "../ipc/main";
 import { BeatmapHashMap } from "../../models/api";
 import { beatmapIds, loadBeatmaps } from "../beatmaps";
+import { getOsuClientMode } from "../settings";
 
 export const addCollection = async (hashes: string[], name: string) => {
+  const mode = await getOsuClientMode();
+  if (mode === "lazer") {
+    throw new Error("Creating osu! collections in osu!lazer is not supported yet. Switch to osu!stable to add collections to collection.db.");
+  }
   const osuPath = await settings.get("path") as string;
   const backup = await readCollections(osuPath)
   const newCollections = cloneDeep(backup)
@@ -34,6 +39,10 @@ export const addCollection = async (hashes: string[], name: string) => {
 }
 
 export const checkCollections = async () => {
+  const mode = await getOsuClientMode();
+  if (mode === "lazer") {
+    return { ids: [], totalSize: 0, unsupported: true, message: "Checking osu!stable collection.db is not available in osu!lazer mode." };
+  }
   const osuPath = await settings.get("path") as string;
   const collections = await readCollections(osuPath)
 
@@ -65,6 +74,5 @@ export const checkCollections = async () => {
     }
   })
 
-  // const totalSize = (await axios.post<number>(`${serverUri}/totalSize`, missing)).data
   return { ids: missing, totalSize }
 }

@@ -3,7 +3,9 @@ import axios from "axios";
 import { DownloadStatus, VideoMode, normalizeVideoMode, normalizeVideoModeMap } from "../../models/api";
 import { serverUri } from "../ipc/main";
 import { shouldBeClosed, window } from "../../main";
-import { getDownloadPath, getMaxConcurrentDownloads, getSongsFolder, getTempPath } from "../settings";
+import { shell } from "electron";
+import { spawn } from "child_process";
+import { getDownloadPath, getMaxConcurrentDownloads, getOsuClientMode, getSongsFolder, getTempPath } from "../settings";
 import { beatmapIds, loadBeatmaps } from "../beatmaps";
 import { clientId, setDownloadStatus } from "./settings";
 import { emitStatus } from "./downloads";
@@ -179,18 +181,21 @@ export class DownloadController {
   }
 
   private async moveTempFiles() {
+    const mode = await getOsuClientMode();
     const tempPath = await getTempPath();
-    const songsPath = await getSongsFolder();
-    if (!tempPath || !songsPath) return;
+    if (!tempPath) return;
 
+    if (mode === "lazer") {
+      await this.importTempFilesToLazer(tempPath);
+      return;
+    }
+
+    const songsPath = await getSongsFolder();
+    if (!songsPath) return;
     await fs.promises.mkdir(songsPath, { recursive: true }).catch(() => undefined);
 
     let files: string[] = [];
-    try {
-      files = await fs.promises.readdir(tempPath);
-    } catch {
-      return;
-    }
+    try { files = await fs.promises.readdir(tempPath); } catch { return; }
 
     const allSetIds = new Set(this.status.all);
     const toMove = files.filter(file => {
@@ -203,20 +208,42 @@ export class DownloadController {
       const oldPath = path.join(tempPath, file);
       const newPath = path.join(songsPath, file);
       try {
-        // If already exists in Songs, remove temp copy
-        if (fs.existsSync(newPath)) {
-          await fs.promises.unlink(oldPath).catch(() => null);
-          continue;
-        }
+        if (fs.existsSync(newPath)) { await fs.promises.unlink(oldPath).catch(() => null); continue; }
         await fs.promises.rename(oldPath, newPath);
       } catch (err: any) {
-        // Cross-device or transient errors: try copy+unlink
-        try {
-          await fs.promises.copyFile(oldPath, newPath);
-          await fs.promises.unlink(oldPath).catch(() => null);
-        } catch {
-          console.error("Failed to move downloaded map", oldPath, err);
+        try { await fs.promises.copyFile(oldPath, newPath); await fs.promises.unlink(oldPath).catch(() => null); }
+        catch { console.error("Failed to move downloaded map", oldPath, err); }
+      }
+    }
+  }
+
+  private async importTempFilesToLazer(tempPath: string) {
+    let files: string[] = [];
+    try { files = await fs.promises.readdir(tempPath); } catch { return; }
+    const allSetIds = new Set(this.status.all);
+    const toMove = files.filter(file => {
+      if (!file.toLowerCase().endsWith(".osz")) return false;
+      const setId = parseInt(file.split(".osz")[0], 10);
+      return Number.isFinite(setId) && allSetIds.has(setId);
+    });
+    const lazerExeCandidates = [
+      path.join(process.env.LOCALAPPDATA || "", "osulazer", "current", "osu!.exe"),
+      path.join(process.env.LOCALAPPDATA || "", "osulazer", "osu!.exe"),
+    ].filter(Boolean);
+    const lazerExe = lazerExeCandidates.find((p) => fs.existsSync(p));
+
+    for (const file of toMove) {
+      const oszPath = path.join(tempPath, file);
+      try {
+        if (lazerExe) {
+          const child = spawn(lazerExe, [oszPath], { detached: true, stdio: "ignore", windowsHide: true });
+          child.on("error", () => undefined);
+          child.unref();
+        } else {
+          await shell.openPath(oszPath);
         }
+      } catch (e) {
+        console.error("Failed to import map into osu!lazer", oszPath, e);
       }
     }
   }

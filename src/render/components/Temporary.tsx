@@ -9,7 +9,9 @@ import { useSettings } from "../context/SettingsProvider";
 import { toast } from "react-toastify";
 
 export const Temporary = () => {
-  const { refreshSettings } = useSettings();
+  const { settings, refreshSettings } = useSettings();
+  const { osuClientMode, stablePath, lazerPath } = settings;
+  const activePath = osuClientMode === "lazer" ? lazerPath : stablePath;
   const [temp, setTemp] = useState(true);
   const [tempCount, setTempCount] = useState(0);
   const [tempPath, setTempPath] = useState("");
@@ -40,8 +42,32 @@ export const Temporary = () => {
     // Selecting your osu! folder here also sets it as the osu! path.
     await refreshSettings();
   };
-  const handleResetPath = () => window.electron.resetTempPath().then(() => updateData());
+  const handleResetPath = async () => {
+    const key = osuClientMode === "lazer" ? "lazerPath" : "stablePath";
+    await window.electron.setSetting(key, "");
+    await updateData();
+    await refreshSettings();
+  };
   const handleSetTempAuto = (auto: boolean) => window.electron.setSetting("autoTemp", auto).then(() => updateData());
+  const handleSetStablePath = async (path: string) => {
+    await window.electron.setSetting("stablePath", path);
+    await updateData();
+    await refreshSettings();
+  };
+  const handleSetLazerPath = async (path: string) => {
+    await window.electron.setSetting("lazerPath", path);
+    await updateData();
+    await refreshSettings();
+  };
+  const handleSetActivePath = async (path: string) => {
+    if (osuClientMode === "lazer") {
+      await window.electron.setSetting("lazerPath", path);
+    } else {
+      await window.electron.setSetting("stablePath", path);
+    }
+    await updateData();
+    await refreshSettings();
+  };
   const handleMoveDownloads = async () => {
     setMoving(true);
     try {
@@ -93,17 +119,89 @@ export const Temporary = () => {
       <div className="space-y-4 relative">
         <div className="p-4 lg:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-200"><FolderOpenIcon fontSize="small" className="text-cyan-300"/> Temporary Download Folder</div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <FolderOpenIcon fontSize="small" className="text-cyan-300"/>
+              Temporary Download Folder
+              <span className={`ml-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${osuClientMode === "lazer" ? "border-cyan-400/30 text-cyan-200 bg-cyan-500/10" : "border-pink-400/30 text-pink-200 bg-pink-500/10"}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${osuClientMode === "lazer" ? "bg-cyan-400" : "bg-pink-400"}`} />
+                {osuClientMode === "lazer" ? "osu!lazer" : "osu!stable"}
+              </span>
+            </div>
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate-400 font-medium">Enabled</span>
               <Switch aria-label="Enable temporary download folder" checked={temp} onChange={handleToggle} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} />
             </div>
           </div>
           <div className="flex gap-2 items-center">
-            <div className="flex-1"><Browse path={tempPath || "Not set"} update={handleSetTempPath} disabled={!temp} /></div>
+            <div className="flex-1"><Browse path={activePath || "Not set"} update={handleSetActivePath} disabled={!temp} /></div>
             <Button size="sm" color="none" onClick={handleResetPath} disabled={!temp}>Reset</Button>
           </div>
           {!tempValid && temp && <div className="text-xs text-red-400 mt-2">Invalid path — Reset to use your osu! drive</div>}
+        </div>
+
+        {/* Download locations for both clients */}
+        <div className="rounded-2xl border border-white/[0.08] bg-black/30 p-5 shadow-[0_20px_40px_rgba(0,0,0,.35)] backdrop-blur-md">
+          <div className="flex items-start justify-between gap-4 mb-5">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-500 grid place-items-center text-[#041018] shadow-[0_0_12px_rgba(34,211,238,.4)]">
+                <DownloadIcon fontSize="small" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white tracking-tight">Download locations</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Where downloads are imported for each osu! client.</p>
+              </div>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div
+              className={`relative rounded-xl border p-4 transition-all duration-300 ${osuClientMode === "stable"
+                ? "border-pink-400/35 bg-pink-500/[0.06] shadow-[0_0_24px_rgba(236,72,153,.15)]"
+                : "border-white/[0.06] bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"}`}
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-black/30 text-[10px] font-bold text-pink-400 shadow-sm">S</span>
+                  <label className="block text-xs font-semibold text-white">osu!stable</label>
+                </div>
+                {osuClientMode === "stable" && (
+                  <span className="flex items-center gap-1 text-[9px] font-bold text-pink-300 uppercase tracking-tighter">
+                    <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" /> Active
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] truncate text-slate-300" title={stablePath || "Not set"}>{stablePath || "Not set"}</div>
+                </div>
+                <Browse className="h-8 px-2.5 text-[10px] font-bold" path={stablePath || ""} update={handleSetStablePath} />
+              </div>
+              <p className="mt-3 text-[10px] text-slate-500">Moves .osz into Songs folder</p>
+            </div>
+            <div
+              className={`relative rounded-xl border p-4 transition-all duration-300 ${osuClientMode === "lazer"
+                ? "border-cyan-400/35 bg-cyan-500/[0.06] shadow-[0_0_24px_rgba(34,211,238,.15)]"
+                : "border-white/[0.06] bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"}`}
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-black/30 text-[10px] font-bold text-cyan-400 shadow-sm">L</span>
+                  <label className="block text-xs font-semibold text-white">osu!lazer</label>
+                </div>
+                {osuClientMode === "lazer" && (
+                  <span className="flex items-center gap-1 text-[9px] font-bold text-cyan-300 uppercase tracking-tighter">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" /> Active
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] truncate text-slate-300" title={lazerPath || "Not set"}>{lazerPath || "Not set"}</div>
+                </div>
+                <Browse className="h-8 px-2.5 text-[10px] font-bold" path={lazerPath || ""} update={handleSetLazerPath} />
+              </div>
+              <p className="mt-3 text-[10px] text-slate-500">Opens .osz with lazer</p>
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 p-4 lg:p-5 rounded-2xl bg-white/[0.03] border border-white/10">

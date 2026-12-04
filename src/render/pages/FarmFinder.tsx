@@ -1,6 +1,7 @@
 ﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
+import { useSettings } from "../context/SettingsProvider";
 import { useStickyState } from "../hooks/useStickyState";
 import { useVideoMode, useVideoModes, VideoModeCardControl } from "../components/VideoModePicker";
 import { useBeatmapSetVideos } from "../hooks/useBeatmapSetVideos";
@@ -97,6 +98,8 @@ const FarmVideoChoice: React.FC<{ setId: number; hasVideo: boolean }> = ({ setId
 };
 
 export const FarmFinder = () => {
+  const { settings } = useSettings();
+  const isLazer = settings.osuClientMode === "lazer";
   const [farmMod, setFarmMod] = useStickyState<string>("HDDT", "home-search-farm-mod");
   const [farmPp, setFarmPp] = useStickyState<string>("", "home-search-farm-pp");
   const [farmPpMax, setFarmPpMax] = useStickyState<string>("", "home-search-farm-pp-max");
@@ -522,7 +525,11 @@ export const FarmFinder = () => {
             <h1 className="mt-2 text-3xl font-black tracking-tight text-white drop-shadow-[0_0_18px_rgba(251,191,36,.18)]">🌾 Farm Finder</h1>
             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-400">
               Choose the type you feel like playing and get a fresh random batch from the farm index — including maps you don&apos;t own yet.
-            </p>
+            </p>            {isLazer && (
+              <p className="mt-1 rounded-lg border border-cyan-400/30 bg-cyan-500/[0.08] px-3 py-1.5 text-[10px] font-semibold text-cyan-300">
+                PP in Farm Finder uses the stable-style farm index. osu!lazer has its own PP system - treat these PP numbers as stable-only references until a lazer PP source is added.
+              </p>
+            )}
           </div>
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
             <div className="rounded-2xl border border-amber-200/15 bg-black/30 px-4 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur">

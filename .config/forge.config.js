@@ -1,7 +1,22 @@
+const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const package = require("../package.json");
 require("dotenv").config();
+
+const collectNodeModuleDeps = (root, name, seen = new Set()) => {
+  if (seen.has(name)) return seen;
+  const pkgPath = path.join(root, "node_modules", name, "package.json");
+  if (!fs.existsSync(pkgPath)) return seen;
+  seen.add(name);
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  for (const dep of Object.keys(pkg.dependencies || {})) {
+    if (fs.existsSync(path.join(root, "node_modules", dep, "package.json"))) {
+      collectNodeModuleDeps(root, dep, seen);
+    }
+  }
+  return seen;
+};
 
 const packageAssetsPath = path.join(__dirname, "..", "src", "render", "assets");
 
@@ -22,10 +37,25 @@ if (resolvedLoggerPort === resolvedPort) resolvedLoggerPort = getFreePort(0);
 
 module.exports = {
   packagerConfig: {
-    asar: true,
+    asar: {
+      unpack: "**/{node_modules/realm,node_modules/@realm,node_modules/bson,node_modules/node-machine-id}/**/*",
+    },
     icon: path.join(packageAssetsPath, "osuarc.ico"),
     // The generated full-pool farm index is read on demand by the main process.
     extraResource: [path.join(__dirname, "..", "src", "assets", "farm-index.json")],
+  },
+  hooks: {
+    packageAfterPrune: async (_config, buildPath) => {
+      const projectRoot = path.join(__dirname, "..");
+      const deps = collectNodeModuleDeps(projectRoot, "realm");
+      for (const dep of deps) {
+        const src = path.join(projectRoot, "node_modules", dep);
+        const dest = path.join(buildPath, "node_modules", dep);
+        if (!fs.existsSync(src)) continue;
+        await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+        await fs.promises.cp(src, dest, { recursive: true, dereference: true });
+      }
+    },
   },
   publishers: [
     {
