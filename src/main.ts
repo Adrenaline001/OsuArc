@@ -2,6 +2,7 @@ import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import isDev from "electron-is-dev";
 import Store from "electron-persist-secure/lib/store";
 import settings from "electron-settings";
+import path from "path";
 
 // The GitHub Releases updater is manual and exposed through the Update page.
 // The old update-electron-app feed is disabled so it cannot overwrite custom releases.
@@ -49,8 +50,8 @@ const createWindow = (): void => {
     minWidth: 1280,
     title: "OsuArc",
     titleBarStyle: "hidden",
-    icon: "./render/assets/osuarc.png",
-    backgroundColor: "#fff",
+    icon: path.join(__dirname, "..", "render", "assets", "osuarc.ico"),
+    backgroundColor: "#070c14",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

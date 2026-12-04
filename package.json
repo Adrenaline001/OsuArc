@@ -1,7 +1,7 @@
 {
     "name": "osuarc",
     "productName": "OsuArc",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "OsuArc - a modern osu! desktop companion for finding, collecting, and managing beatmaps.",
     "main": ".webpack/main",
     "repository": {
