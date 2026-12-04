@@ -3,7 +3,7 @@
     "productName": "OsuArc",
     "version": "1.0.0",
     "description": "OsuArc - a modern osu! desktop companion for finding, collecting, and managing beatmaps.",
-    "main": ".webpack/main",
+    "main": ".webpack/main/index.js",
     "repository": {
         "type": "git",
         "url": "https://github.com/Adrenaline001/osuarc.git"
