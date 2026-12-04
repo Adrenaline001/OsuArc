@@ -9,34 +9,7 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
-    version: "1.0.2",
-    date: Date.parse("2026-12-04T00:00:00Z"),
-    changes: [
-      {
-        title: "Fixes",
-        changes: [
-          "Fixed packaged app white screen caused by stale dev hot-update artifacts being bundled.",
-          "Fixed desktop shortcut icon to match the OsuArc app icon (blue/purple arc logo).",
-          "Note: uninstall the previous version before installing v1.0.2 so Windows refreshes the desktop shortcut icon.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "1.0.1",
-    date: Date.parse("2026-12-04T00:00:00Z"),
-    changes: [
-      {
-        title: "Fixes",
-        changes: [
-          "Fixed packaged app white screen caused by stale dev hot-update artifacts being bundled.",
-          "Fixed desktop/window icon path for packaged builds.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "1.0.0",
+    version: "1.0",
     date: Date.parse("2026-12-04T00:00:00Z"),
     changes: [
       {
@@ -46,6 +19,14 @@ export const changeLog: ChangeLogItem[] = [
           "Home screen now shows both client download locations with browse/set controls, and the active client location is visible in Temporary Download Folder.",
           "Downloads and Open in osu! are client-aware: stable uses Songs/import flow, lazer imports .osz files or opens osu:// links as fallback.",
           "Owned beatmap detection supports lazer by reading local client.realm data read-only.",
+        ],
+      },
+      {
+        title: "Packaging fixes",
+        changes: [
+          "Fixed packaged app launching to a white screen caused by stale dev hot-update artifacts being bundled.",
+          "Fixed packaged window/desktop icon path.",
+          "Fixed desktop shortcut icon to match the OsuArc app icon (blue/purple arc logo).",
         ],
       },
       {
