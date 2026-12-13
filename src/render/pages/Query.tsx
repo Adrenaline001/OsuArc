@@ -13,8 +13,11 @@ import { DownloadSettings } from "../components/DownloadSettings";
 import { useVideoMode, useVideoModes, VideoModeCardControl } from "../components/VideoModePicker";
 import { useBeatmapSetVideos } from "../hooks/useBeatmapSetVideos";
 import { InvalidPath } from "../components/InvalidPath";
+import { MiniPlayer } from "../components/MiniPlayer";
 import { IconFrame, labelClass, sectionClass } from "../components/util/ModernUI";
 import { useSettings } from "../context/SettingsProvider";
+import { playSongAudio, prefetchSongAudio, stopSong, setSongRepeat, setSongVolume, getSongVolume, useSongPlayer } from "../lib/songPlayer";
+import type { SetSongEntry } from "../../bridges/system";
 
 type Status = "any" | "ranked" | "qualified" | "loved" | "pending" | "wip" | "graveyard";
 
@@ -91,7 +94,6 @@ const openInOsuClient = async (setId: number, beatmapId?: number, version?: stri
   }
 };
 const fallbackCover = (setId: number) => `https://b.ppy.sh/thumb/${setId}l.jpg`;
-const previewUrl = (setId: number) => `https://b.ppy.sh/preview/${setId}.mp3`;
 const statusName = (v: string | number | undefined) => {
   const n = Number(v);
   if (n === 1) return "ranked";
@@ -306,25 +308,6 @@ const compactDownloadDetails = (details: DownloadDetails | null): DownloadDetail
         beatmaps: details.beatmaps,
       }
     : null;
-
-// Only one preview plays at a time, across every card on the page.
-const previewAudios = new Map<number, HTMLAudioElement>();
-let activePreviewSetId: number | null = null;
-const previewListeners = new Set<() => void>();
-const notifyPreview = () => previewListeners.forEach((listener) => listener());
-const setPlayingPreview = (setId: number | null) => {
-  activePreviewSetId = setId;
-  notifyPreview();
-};
-const usePlayingPreview = () => {
-  const [currentSetId, setCurrentSetId] = useState<number | null>(activePreviewSetId);
-  useEffect(() => {
-    const listener = () => setCurrentSetId(activePreviewSetId);
-    previewListeners.add(listener);
-    return () => { previewListeners.delete(listener); };
-  }, []);
-  return currentSetId;
-};
 
 // Renderer-side fallback so PP works even if the main-process IPC bridge was not
 // reloaded. Hinamizawa's API sends Access-Control-Allow-Origin: *.
@@ -1668,8 +1651,6 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
   }
   if (hideOwned) activeFilters.push({ key: "missing", label: "Missing maps only", remove: () => handleHideOwnedChange(false) });
 
-  if (!validPath) return <InvalidPath />;
-
   const farmRangeInput = (label: string, field: string) => (
     <div className="min-w-0">
       <span className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider block mb-1">{label}</span>
@@ -1814,6 +1795,10 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
         document.body,
       )
     : null;
+
+  // Keep this guard after every hook in this component: returning before the
+  // hooks above would change the hook order when `validPath` resolves late.
+  if (!validPath) return <InvalidPath />;
 
   return (
     <div className="flex flex-col w-full gap-6 pb-6">
@@ -2379,7 +2364,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   onClick={() => void openInOsuClient(setId, chosen?.Id, chosen?.Version)}
                   onViewDetails={() => setDetailsSetId(setId)}
                   onDownload={() => handleDownload(setId)}
-                  onDownloadSong={() => window.electron.downloadSong(setId, `${primary.Artist || "Unknown"} - ${primary.Title || `Set ${setId}`}.mp3`)}
+                  onDownloadSong={(beatmapId, version) => window.electron.downloadSong(setId, `${primary.Artist || "Unknown"} - ${primary.Title || `Set ${setId}`}.mp3`, beatmapId, version)}
                   selected={selectedSetIds.has(setId)}
                   onToggleSelected={() => toggleSetSelection(setId)}
                   owned={ownedSetIds.has(setId)}
@@ -2465,11 +2450,17 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
             owned={ownedSetIds.has(setId)}
             onClose={() => setDetailsSetId(null)}
             onDownload={() => window.electron.downloadSet(setId, modeForSet(setId))}
-            onDownloadSong={() => window.electron.downloadSong(setId, `${diffs[0]?.Artist || "Unknown"} - ${diffs[0]?.Title || `Set ${setId}`}.mp3`)}
+            onDownloadSong={(beatmapId, version) => window.electron.downloadSong(setId, `${diffs[0]?.Artist || "Unknown"} - ${diffs[0]?.Title || `Set ${setId}`}.mp3`, beatmapId, version)}
+            onSelectDifficulty={(version) =>
+              setSelectedDifficulty((prev) => ({ ...prev, [String(setId)]: version }))
+            }
             hasVideo={videoAvailability[setId] === true}
           />
         );
       })()}
+
+      {/* Shared app-wide mini player (bottom-right). */}
+      <MiniPlayer />
     </div>
   );
 };
@@ -2478,7 +2469,9 @@ const DifficultyDropdown: React.FC<{
   difficulties: BeatmapDetails[];
   selected: string;
   onSelect: (version: string) => void;
-}> = ({ difficulties, selected, onSelect }) => {
+  /** Called when the pointer rests on an option, so its song can be warmed. */
+  onHoverOption?: (version: string) => void;
+}> = ({ difficulties, selected, onSelect, onHoverOption }) => {
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const options = Array.from(new Map(difficulties.map((d) => [d.Version || "Standard", d])).values())
@@ -2521,6 +2514,8 @@ const DifficultyDropdown: React.FC<{
               <button
                 key={`${d.SetId}-${v}`}
                 type="button"
+                onPointerEnter={() => onHoverOption?.(v)}
+                onFocus={() => onHoverOption?.(v)}
                 onClick={() => {
                   onSelect(v);
                   setOpen(false);
@@ -2692,7 +2687,7 @@ type BeatmapCardProps = {
   onClick: () => void;
   onViewDetails: () => void;
   onDownload: () => void;
-  onDownloadSong: () => Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
+  onDownloadSong: (beatmapId?: number, version?: string) => Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
   selected: boolean;
   onToggleSelected: () => void;
   owned: boolean;
@@ -2730,26 +2725,29 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   onToggleBookmark,
   hasVideo,
 }) => {
+  const cardUrl = `https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/cover@2x.jpg`;
+  const thumbUrl = `https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/card@2x.jpg`;
+  const setBgUrl = `https://mirror.hinamizawa.ai/v3/osu/beatmaps/bg/${bm.SetId}`;
   const [cardMod, setCardMod] = useState<Mod>("NM");
   const [cardVideoMode, setCardVideoMode] = useVideoMode(bm.SetId);
   const selectedMod = cardMod;
   const [accuracy, setAccuracy] = useState("100");
   const [accPp, setAccPp] = useState<number | null>(null);
   const [accLoading, setAccLoading] = useState(false);
-  const [imgSrc, setImgSrc] = useState(fallbackCover(bm.SetId));
-  const [imgFailed, setImgFailed] = useState(false);
+  // Start with the small official card cover (~70 KB) so artwork is on screen
+  // almost immediately, then upgrade in place.
+  const [imgSrc, setImgSrc] = useState(thumbUrl);
   const [imgBroken, setImgBroken] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [largeImagePreviewUrl, setLargeImagePreviewUrl] = useState<string | null>(null);
   const [largeImagePreviewFailed, setLargeImagePreviewFailed] = useState(false);
   const [songLoading, setSongLoading] = useState(false);
   const [songStatus, setSongStatus] = useState<SongUiStatus>("checking");
-  const playingPreview = usePlayingPreview();
-  const isPlaying = playingPreview === bm.SetId;
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-  // Show a lightweight but sharp cover first, then upgrade to the real
-  // full-size background (set-level, or per-difficulty once one is selected).
-  const [useDifficultyImage, setUseDifficultyImage] = useState(false);
+  const [songRepeat, setSongRepeatUi] = useState(false);
+  const [songVolume, setSongVolumeUi] = useState(getSongVolume());
+  const [songMenuOpen, setSongMenuOpen] = useState(false);
+  const [songMenuPos, setSongMenuPos] = useState({ x: 0, y: 0 });
+  // The card cover stays on the cached set-level background: swapping to a
+  // per-difficulty background made changing difficulty wait on a large image.
   const [hiResVisible, setHiResVisible] = useState(false);
   const coverRef = React.useRef<HTMLDivElement>(null);
 
@@ -2757,10 +2755,12 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   const chosen = difficulties.find((d) => d.Version === selectedDifficultyVersion) || difficulties[0];
   const stars = Number(chosen?.Stars || bm.Stars || 0).toFixed(2);
   const difficultyLabel = chosen?.Version || bm.Version || "Standard";
+  const songPlayer = useSongPlayer();
+  const songKey = `${bm.SetId}:${chosen?.Id || chosen?.Version || "set"}`;
+  const songBuffering = songPlayer.loading && songPlayer.key === songKey;
+  const songPlaying = !songPlayer.loading && songPlayer.key === songKey;
   // High-resolution downloads: 1800x500 set cover and the original full-size
   // background from the beatmap itself (via Hinamizawa), not a 160x120 thumbnail.
-  const cardUrl = `https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/cover@2x.jpg`;
-  const setBgUrl = `https://mirror.hinamizawa.ai/v3/osu/beatmaps/bg/${bm.SetId}`;
   const fullUrl = chosen?.Id
     ? `https://mirror.hinamizawa.ai/v3/osu/beatmaps/b/${chosen.Id}/bg`
     : setBgUrl;
@@ -2775,45 +2775,14 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [largeImagePreviewUrl]);
 
-  React.useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    previewAudios.set(bm.SetId, audio);
-    return () => {
-      audio.pause();
-      previewAudios.delete(bm.SetId);
-      if (activePreviewSetId === bm.SetId) setPlayingPreview(null);
-    };
-  }, [bm.SetId]);
-
-  const togglePreview = async () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      audio.currentTime = 0;
-      setPlayingPreview(null);
-      return;
-    }
-    previewAudios.forEach((other, id) => {
-      if (id === bm.SetId) return;
-      other.pause();
-      other.currentTime = 0;
-    });
-    setPreviewLoading(true);
-    try {
-      audio.currentTime = 0;
-      await audio.play();
-      setPlayingPreview(bm.SetId);
-    } catch {
-      toast.error("Preview unavailable for this map");
-      setPlayingPreview(null);
-    } finally {
-      setPreviewLoading(false);
-    }
+  // Never step the cover backwards: each upgrade has to beat what is shown.
+  const coverRankRef = React.useRef(1);
+  const applyCover = (url: string, rank: number) => {
+    if (rank <= coverRankRef.current) return;
+    coverRankRef.current = rank;
+    setImgSrc(url);
   };
 
-  // Only pull the ~1MB originals for cards that are actually near the viewport.
   React.useEffect(() => {
     if (hiResVisible) return;
     const el = coverRef.current;
@@ -2826,39 +2795,46 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
         setHiResVisible(true);
         observer.disconnect();
       }
-    }, { rootMargin: "300px" });
+    }, { rootMargin: "1200px" });
     observer.observe(el);
     return () => observer.disconnect();
   }, [hiResVisible]);
 
+  // Changing the set or difficulty restarts the cover ranking so the new
+  // difficulty's background can take over. The current image is kept on screen
+  // until the new one is ready, so switching difficulty doesn't flash blank.
   React.useEffect(() => {
-    // Fast, sharp cover is the first image; the real background replaces it
-    // as soon as it has downloaded.
-    setImgSrc(cardUrl);
-    setImgFailed(false);
-    setImgBroken(false);
-  }, [cardUrl]);
+    coverRankRef.current = 1;
+  }, [bm.SetId, chosen?.Id]);
 
+  // Crisp official cover: ~180 KB from the CDN, usually ready in ~0.3 s.
   React.useEffect(() => {
-    const target = useDifficultyImage && chosen?.Id ? fullUrl : setBgUrl;
-    if (!hiResVisible && !useDifficultyImage) return;
     let active = true;
     const preload = new Image();
     preload.decoding = "async";
-    preload.onload = () => {
-      if (!active) return;
-      setImgSrc(target);
-      setImgFailed(false);
-      setImgBroken(false);
-    };
-    preload.onerror = () => { /* keep the sharp cover if the original is missing */ };
-    preload.src = target;
+    preload.onload = () => { if (active) applyCover(cardUrl, 2); };
+    preload.src = cardUrl;
     return () => {
       active = false;
       preload.onload = null;
-      preload.onerror = null;
     };
-  }, [bm.SetId, chosen?.Id, fullUrl, setBgUrl, useDifficultyImage, hiResVisible]);
+  }, [cardUrl, chosen?.Id]);
+
+  // Per-difficulty background. It upgrades the cover whenever it finishes
+  // loading (no short timeout: mirror backgrounds are often 1 MB+ and were
+  // being dropped before they could show, which made the card look static).
+  // If the user switches difficulty meanwhile the `active` flag cancels it.
+  React.useEffect(() => {
+    let active = true;
+    const preload = new Image();
+    preload.decoding = "async";
+    preload.onload = () => { if (active) applyCover(fullUrl, 3); };
+    preload.src = fullUrl;
+    return () => {
+      active = false;
+      preload.onload = null;
+    };
+  }, [fullUrl]);
 
   const dateLabel = bm.LastUpdate
     ? new Date(bm.LastUpdate > 1e12 ? bm.LastUpdate : bm.LastUpdate * 1000).toLocaleDateString()
@@ -2878,7 +2854,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
     if (songLoading) return;
     setSongLoading(true);
     try {
-      const res = await onDownloadSong();
+      const res = await onDownloadSong(chosen?.Id, chosen?.Version);
       if (res?.ok) {
         toast.success(`Saved song to ${res.path}`);
         void fetchSongStatus(bm.SetId, true).then(setSongStatus);
@@ -2887,6 +2863,102 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
       toast.error(e?.message || "Could not download the song");
     } finally {
       setSongLoading(false);
+    }
+  };
+
+  const songPickedRef = React.useRef(false);
+
+  const loadDifficultySong = () => {
+    if (!chosen?.Id) {
+      return Promise.resolve({ ok: false, message: "This difficulty has no song." });
+    }
+    return window.electron.getSongAudio(bm.SetId, chosen.Id, chosen.Version);
+  };
+
+  const prefetchDifficultySong = () => {
+    if (!chosen?.Id) return;
+    prefetchSongAudio(songKey, () => window.electron.getSongAudio(bm.SetId, chosen.Id, chosen.Version));
+  };
+
+  const prefetchVersionSong = (version: string) => {
+    const target = difficulties.find((d) => (d.Version || "Standard") === version);
+    if (!target?.Id) return;
+    prefetchSongAudio(`${bm.SetId}:${target.Id}`, () =>
+      window.electron.getSongAudio(bm.SetId, target.Id, target.Version),
+    );
+  };
+
+  // Warm the song as soon as the user shows intent, so pressing play does not
+  // wait on the network:
+  //  - hovering a difficulty in the list warms that exact song,
+  //  - picking one warms it again after a short settle delay,
+  //  - resting the pointer on the card warms the currently selected song.
+  React.useEffect(() => {
+    if (!songPickedRef.current || !chosen?.Id) return;
+    const timer = window.setTimeout(() => {
+      prefetchSongAudio(songKey, () => window.electron.getSongAudio(bm.SetId, chosen.Id, chosen.Version));
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [songKey, bm.SetId, chosen?.Id, chosen?.Version]);
+
+  // Stop the song when the difficulty changes — each difficulty is its own song.
+  React.useEffect(() => {
+    stopSong();
+  }, [songKey]);
+
+  const hoverTimerRef = React.useRef<number | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+  const startHoverPrefetch = () => {
+    if (hoverTimerRef.current !== null || !chosen?.Id) return;
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null;
+      prefetchDifficultySong();
+    }, 300);
+  };
+
+  React.useEffect(() => clearHoverTimer, []);
+
+  const toggleDifficultySong = async () => {
+    clearHoverTimer();
+    const res = await playSongAudio(songKey, loadDifficultySong);
+    if (!res.ok && res.message) toast.error(res.message);
+  };
+
+  const openSongMenu = (e: React.MouseEvent, x: number, y: number) => {
+    e.preventDefault();
+    setSongMenuPos({ x, y });
+    setSongMenuOpen(true);
+  };
+
+  const closeSongMenu = () => setSongMenuOpen(false);
+
+  // Close the song menu when clicking anywhere outside it.
+  React.useEffect(() => {
+    const onDocDown = (e: MouseEvent) => {
+      if (songMenuOpen && !(e.target as Element)?.closest(".z-50")) closeSongMenu();
+    };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [songMenuOpen]);
+
+  const handleSongMenuAction = (action: "stop" | "repeat" | "close" | "volume") => {
+    closeSongMenu();
+    if (action === "stop" || action === "close") {
+      stopSong();
+      setSongRepeatUi(false);
+      setSongRepeat(null);
+      setSongVolumeUi(getSongVolume());
+    } else if (action === "repeat") {
+      const next = !songRepeat;
+      setSongRepeatUi(next);
+      setSongRepeat(next ? songKey : null);
+    } else if (action === "volume") {
+      setSongVolumeUi(getSongVolume());
     }
   };
 
@@ -2942,7 +3014,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   }, [beatmapId, accuracy, cardMod]);
 
   return (
-    <div data-set-id={bm.SetId} data-query-card data-beatmap-card className={`group relative flex min-h-[740px] flex-col rounded-3xl border bg-gradient-to-b from-white/[0.05] via-[#11111d]/85 to-[#0b0b13]/95 shadow-[0_18px_55px_rgba(0,0,0,.35)] backdrop-blur-sm transition-all duration-300 hover:border-[rgba(244,114,182,0.45)] hover:shadow-[0_24px_70px_rgba(0,0,0,.5)] ${selected ? "border-[rgba(244,114,182,0.7)] shadow-[0_0_28px_rgba(244,114,182,.22)]" : "border-white/[0.10]"}`}>
+    <div data-set-id={bm.SetId} data-query-card data-beatmap-card onPointerEnter={startHoverPrefetch} onPointerLeave={clearHoverTimer} className={`group relative flex min-h-[740px] flex-col rounded-3xl border bg-gradient-to-b from-white/[0.05] via-[#11111d]/85 to-[#0b0b13]/95 shadow-[0_18px_55px_rgba(0,0,0,.35)] backdrop-blur-sm transition-all duration-300 hover:border-[rgba(244,114,182,0.45)] hover:shadow-[0_24px_70px_rgba(0,0,0,.5)] ${selected ? "border-[rgba(244,114,182,0.7)] shadow-[0_0_28px_rgba(244,114,182,.22)]" : "border-white/[0.10]"}`}>
       {/* Cover */}
       <div ref={coverRef} data-card-cover className="group/cover relative h-[210px] shrink-0 overflow-hidden rounded-t-3xl border-b border-white/[0.06]">
         <button
@@ -2965,9 +3037,11 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
               className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               onError={() => {
                 if (imgBroken) return;
-                if (!imgFailed) {
-                  setImgFailed(true);
-                  setImgSrc(`https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/card.jpg`);
+                // Fall through the cover hosts from smallest to largest so a
+                // missing image never leaves an empty card.
+                if (imgSrc !== cardUrl && imgSrc !== fallbackCover(bm.SetId)) {
+                  coverRankRef.current = Math.max(coverRankRef.current, 2);
+                  setImgSrc(cardUrl);
                   return;
                 }
                 const finalFallback = fallbackCover(bm.SetId);
@@ -2986,24 +3060,36 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
             <span className="rounded-xl border border-white/25 bg-black/75 px-3 py-1.5 text-xs font-semibold text-white shadow-[0_10px_30px_rgba(0,0,0,.4)]">View full-size background</span>
           </div>
         </button>
-        <audio
-          ref={audioRef}
-          src={previewUrl(bm.SetId)}
-          preload="none"
-          onEnded={() => setPlayingPreview(null)}
-          onPause={() => {
-            if (activePreviewSetId === bm.SetId) setPlayingPreview(null);
-          }}
-          onError={() => setPreviewLoading(false)}
-        />
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); void togglePreview(); }}
-          aria-label={isPlaying ? `Pause preview of ${bm.Title}` : `Play preview of ${bm.Title}`}
-          title={isPlaying ? "Pause preview" : "Play song preview"}
-          className={`absolute bottom-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border text-sm shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all ${isPlaying ? "border-[rgba(244,114,182,0.75)] bg-[rgba(244,114,182,0.85)] text-white shadow-[0_0_18px_rgba(244,114,182,.45)]" : "border-white/20 bg-black/55 text-white hover:border-[rgba(244,114,182,0.6)] hover:bg-[rgba(244,114,182,0.18)]"}`}
+          data-card-song-play
+          onClick={(e) => { e.stopPropagation(); void toggleDifficultySong(); }}
+          onContextMenu={(e) => openSongMenu(e, e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 6)}
+          onPointerEnter={prefetchDifficultySong}
+          onFocus={prefetchDifficultySong}
+          onBlur={closeSongMenu}
+          disabled={songBuffering}
+          aria-label={songPlaying ? `Stop the song for ${difficultyLabel}` : `Play the song for ${difficultyLabel}`}
+          title={
+            songBuffering
+              ? "Loading this difficulty's song."
+              : songPlaying
+              ? `Stop this difficulty's song${songRepeat ? " · repeat on" : ""}`
+              : `Play the song used by ${difficultyLabel}`
+          }
+          className={`absolute bottom-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border text-sm shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all ${songPlaying ? "border-[rgba(244,114,182,0.75)] bg-[rgba(244,114,182,0.85)] text-white shadow-[0_0_18px_rgba(244,114,182,.45)]" : "border-white/20 bg-black/55 text-white hover:border-[rgba(244,114,182,0.6)] hover:bg-[rgba(244,114,182,0.18)]"}`}
         >
-          {previewLoading && !isPlaying ? "…" : isPlaying ? "❚❚" : "▶"}
+          {songBuffering ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin">
+              <path d="M12 2v3M19.1 5a10 10 0 1 0 0 14L12 18m7 2a13 13 0 0 0-7-2" />
+            </svg>
+          ) : songPlaying ? (
+            <>
+              ❚❚{songRepeat ? " 🔁" : ""}
+            </>
+          ) : (
+            "▶"
+          )}
         </button>
         <button
           type="button"
@@ -3085,6 +3171,58 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           />
           ✓
         </label>
+
+        {/* Song controls menu (right-click the play button): stop / repeat / volume */}
+        {songMenuOpen && songPlaying && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="fixed z-50"
+            style={{ left: songMenuPos.x, top: songMenuPos.y }}
+          >
+            <div className="z-50 w-48 rounded-xl border border-white/10 bg-[#0a0a12]/90 p-1.5 shadow-[0_20px_40px_rgba(0,0,0,.5)] backdrop-blur-md text-xs text-white">
+              <button
+                type="button"
+                onClick={() => handleSongMenuAction("stop")}
+                className="w-full text-left px-3 py-1.5 rounded hover:bg-white/10 flex items-center gap-2"
+              >
+                ⏹ Stop
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSongMenuAction("repeat")}
+                className="w-full text-left px-3 py-1.5 rounded hover:bg-white/10 flex items-center gap-2"
+              >
+                {songRepeat ? "🔁" : "▶"} Repeat {songRepeat ? "(on)" : "(off)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSongMenuAction("volume")}
+                className="w-full text-left px-3 py-1.5 rounded hover:bg-white/10 flex items-center gap-2"
+              >
+                🔊 Volume
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={Math.round(songVolume * 100)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) / 100;
+                    setSongVolumeUi(v);
+                    setSongVolume(v);
+                  }}
+                  className="ml-2 w-20 accent-pink-400"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={closeSongMenu}
+                className="w-full text-left px-3 py-1.5 rounded hover:bg-white/10"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Body */}
@@ -3131,8 +3269,9 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
         <DifficultyDropdown
           difficulties={difficulties}
           selected={selectedDifficultyVersion}
+          onHoverOption={prefetchVersionSong}
           onSelect={(version) => {
-            setUseDifficultyImage(true);
+            songPickedRef.current = true;
             onDifficultyChange(version);
           }}
         />
@@ -3320,7 +3459,9 @@ type BeatmapDetailsModalProps = {
   owned: boolean;
   onClose: () => void;
   onDownload: () => void;
-  onDownloadSong: () => Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
+  onDownloadSong: (beatmapId?: number, version?: string) => Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
+  /** Lets the details modal change the card's selected difficulty too. */
+  onSelectDifficulty?: (version: string) => void;
   hasVideo: boolean;
 };
 
@@ -3339,11 +3480,16 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
   onClose,
   onDownload,
   onDownloadSong,
+  onSelectDifficulty,
   hasVideo,
 }) => {
   const [modalVideoMode, setModalVideoMode] = useVideoMode(setId);
   const initialVersion = selectedDifficultyVersion || difficulties[0]?.Version || "Standard";
   const [version, setVersion] = useState(initialVersion);
+  const selectVersion = (next: string) => {
+    setVersion(next);
+    onSelectDifficulty?.(next);
+  };
   const primary = difficulties[0];
   const chosen = difficulties.find((d) => (d.Version || "Standard") === version) || primary;
   const sortedDifficulties = useMemo(
@@ -3351,20 +3497,120 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
     [difficulties],
   );
   const stars = Number(chosen?.Stars || 0);
+  // Header background follows the selected difficulty, not just the set cover.
+  const setCoverUrl = `https://assets.ppy.sh/beatmaps/${setId}/covers/cover@2x.jpg`;
+  const diffBgUrl = chosen?.Id
+    ? `https://mirror.hinamizawa.ai/v3/osu/beatmaps/b/${chosen.Id}/bg`
+    : null;
+  const [headerSrc, setHeaderSrc] = useState(setCoverUrl);
+  React.useEffect(() => {
+    let active = true;
+    setHeaderSrc(setCoverUrl);
+    if (!diffBgUrl) return () => { active = false; };
+    const preload = new Image();
+    preload.decoding = "async";
+    preload.onload = () => { if (active) setHeaderSrc(diffBgUrl); };
+    preload.src = diffBgUrl;
+    return () => {
+      active = false;
+      preload.onload = null;
+    };
+  }, [diffBgUrl, setCoverUrl]);
   const nmPp = exactPpFor(exactPp, chosen?.Id || primary?.Id, "NM");
   const updated = primary?.LastUpdate
     ? new Date(primary.LastUpdate > 1e12 ? primary.LastUpdate : primary.LastUpdate * 1000).toLocaleDateString()
-    : "—";
+    : "-";
 
-  const saveSong = async () => {
+  const songPlayer = useSongPlayer();
+  const [setSongs, setSetSongs] = useState<SetSongEntry[]>([]);
+  const [songsSource, setSongsSource] = useState<"local" | "archive" | "none">("none");
+  const [songsNeedArchive, setSongsNeedArchive] = useState(false);
+  const [songsLoading, setSongsLoading] = useState(false);
+  const [songDownloading, setSongDownloading] = useState<string | null>(null);
+
+  const loadSetSongs = async (allowArchive: boolean) => {
+    setSongsLoading(true);
     try {
-      const res = await onDownloadSong();
+      const res = await window.electron.getSetSongs(setId, allowArchive);
+      setSetSongs(res?.entries || []);
+      setSongsSource(res?.source || "none");
+      setSongsNeedArchive(!!res?.needsArchive);
+      if (!res?.ok && res.message) toast.error(res.message);
+    } catch (e: any) {
+      toast.error(e?.message || "Could not read the songs for this map.");
+    } finally {
+      setSongsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setSetSongs([]);
+    setSongsSource("none");
+    setSongsNeedArchive(false);
+    void loadSetSongs(false);
+    // Only the set matters here; loadSetSongs is recreated per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setId]);
+
+  useEffect(() => () => stopSong(), []);
+
+  const songGroups = useMemo(() => {
+    const groups = new Map<string, { audio: string; entries: SetSongEntry[] }>();
+    for (const entry of setSongs) {
+      const audio = entry.audio?.trim();
+      if (!audio) continue;
+      const key = audio.toLowerCase();
+      const group = groups.get(key);
+      if (group) group.entries.push(entry);
+      else groups.set(key, { audio, entries: [entry] });
+    }
+    return Array.from(groups.values()).sort((a, b) => a.audio.localeCompare(b.audio));
+  }, [setSongs]);
+
+  const chosenSong = useMemo(() => {
+    if (!setSongs.length) return undefined;
+    const byId = chosen?.Id ? setSongs.find((entry) => entry.beatmapId === chosen.Id) : undefined;
+    if (byId) return byId;
+    const needle = (chosen?.Version || "").trim().toLowerCase();
+    return setSongs.find((entry) => entry.version.trim().toLowerCase() === needle);
+  }, [setSongs, chosen?.Id, chosen?.Version]);
+
+  const chosenSongKey = `${setId}:${chosen?.Id || chosen?.Version || "set"}`;
+  const chosenSongPlaying = !songPlayer.loading && songPlayer.key === chosenSongKey;
+  const chosenSongBuffering = songPlayer.loading && songPlayer.key === chosenSongKey;
+
+  const playChosenSong = async () => {
+    const res = await playSongAudio(chosenSongKey, () =>
+      window.electron.getSongAudio(setId, chosen?.Id, chosen?.Version),
+    );
+    if (!res.ok && res.message) toast.error(res.message);
+  };
+
+  const groupKey = (group: { audio: string }) => `${setId}:song:${group.audio.toLowerCase()}`;
+
+  const playGroupSong = async (group: { audio: string; entries: SetSongEntry[] }) => {
+    const sample = group.entries[0];
+    const res = await playSongAudio(groupKey(group), () =>
+      window.electron.getSongAudio(setId, sample?.beatmapId || undefined, sample?.version || undefined),
+    );
+    if (!res.ok && res.message) toast.error(res.message);
+  };
+
+  const saveSongFile = async (beatmapId?: number, version?: string, groupId = "chosen") => {
+    if (songDownloading) return;
+    setSongDownloading(groupId);
+    try {
+      const res = await onDownloadSong(beatmapId, version);
       if (res?.ok) toast.success(`Saved song to ${res.path}`);
       else if (res?.message) toast.error(res.message);
     } catch (e: any) {
       toast.error(e?.message || "Could not download the song");
+    } finally {
+      setSongDownloading(null);
     }
   };
+
+  const saveSong = () => saveSongFile(chosen?.Id, chosen?.Version);
 
   if (!primary) return null;
 
@@ -3382,10 +3628,13 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
       >
         <div className="relative h-44 overflow-hidden rounded-t-3xl">
           <img
-            src={`https://assets.ppy.sh/beatmaps/${setId}/covers/cover@2x.jpg`}
+            src={headerSrc}
             alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={(e) => { e.currentTarget.src = fallbackCover(setId); }}
+            className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300"
+            onError={() => {
+              if (headerSrc !== setCoverUrl && headerSrc !== fallbackCover(setId)) setHeaderSrc(setCoverUrl);
+              else if (headerSrc !== fallbackCover(setId)) setHeaderSrc(fallbackCover(setId));
+            }}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d16] via-[#0d0d16]/55 to-transparent" />
           <div className="absolute left-6 top-5 flex items-center gap-2">
@@ -3453,7 +3702,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                     return (
                       <tr
                         key={`${d.Id}-${name}`}
-                        onClick={() => setVersion(name)}
+                        onClick={() => selectVersion(name)}
                         className={`cursor-pointer border-t border-white/[0.06] transition-colors ${active ? "bg-pink-500/15 text-pink-200" : "text-slate-300 hover:bg-white/[0.05]"}`}
                       >
                         <td className="max-w-[220px] truncate px-3 py-2 text-left">{name}</td>
@@ -3468,6 +3717,103 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white">Song for this difficulty</h3>
+              <span className="font-mono text-[10px] text-slate-500">
+                {songsLoading
+                  ? "Reading songs."
+                  : songGroups.length > 1
+                  ? `${songGroups.length} songs in this set`
+                  : songGroups.length === 1
+                  ? "1 song in this set"
+                  : songsNeedArchive
+                  ? "Songs are inside the map package"
+                  : "Song info unavailable"}
+              </span>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              {songsLoading ? (
+                <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
+                  <CircularProgress size={12} className="!text-pink-400" /> Reading this map's songs.
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-[12px] font-bold text-slate-100" title={chosenSong?.audio}>
+                        {chosenSong?.audio || (songsNeedArchive ? "Load the map package to see its songs." : "Full song")}
+                      </div>
+                      <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                        {chosen?.Version || "Standard"} - {owned && songsSource === "local" ? "from your osu! folder" : songsSource === "archive" ? "from the map package" : "Hinamizawa music"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void playChosenSong()}
+                      disabled={chosenSongBuffering}
+                      className={`rounded-lg border px-3 py-1.5 font-mono text-[10px] font-bold transition-colors disabled:opacity-60 ${chosenSongPlaying ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-cyan-400/10 text-cyan-200 hover:bg-cyan-400/20"}`}
+                    >
+                      {chosenSongBuffering ? "Loading." : chosenSongPlaying ? "Stop" : "Play"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void saveSongFile(chosen?.Id, chosen?.Version)}
+                      disabled={!!songDownloading}
+                      className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-3 py-1.5 font-mono text-[10px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
+                    >
+                      {songDownloading === "chosen" ? "Downloading." : "Download"}
+                    </button>
+                  </div>
+
+                  {songsNeedArchive && !songGroups.length && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-2 py-1.5">
+                      <span className="text-[10px] text-amber-200/80">This set is not in your osu! folder, so its song names come from the map package.</span>
+                      <button
+                        type="button"
+                        onClick={() => void loadSetSongs(true)}
+                        className="rounded-md border border-amber-300/30 bg-amber-300/10 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20"
+                      >
+                        Load songs
+                      </button>
+                    </div>
+                  )}
+
+                  {songGroups.length > 1 && (
+                    <div className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1">
+                      {songGroups.map((group) => {
+                        const playing = !songPlayer.loading && songPlayer.key === groupKey(group);
+                        const buffering = songPlayer.loading && songPlayer.key === groupKey(group);
+                        return (
+                          <div key={group.audio} className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-2 py-1.5">
+                            <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-300" title={group.audio}>{group.audio}</span>
+                            <span className="shrink-0 font-mono text-[9px] text-slate-500">{group.entries.length} diff{group.entries.length === 1 ? "" : "s"}</span>
+                            <button
+                              type="button"
+                              onClick={() => void playGroupSong(group)}
+                              disabled={buffering}
+                              className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold transition-colors disabled:opacity-60 ${playing ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-cyan-400/10 text-cyan-200 hover:bg-cyan-400/20"}`}
+                            >
+                              {buffering ? "..." : playing ? "Stop" : "Play"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void saveSongFile(group.entries[0]?.beatmapId || undefined, group.entries[0]?.version || undefined, group.audio)}
+                              disabled={!!songDownloading}
+                              className="shrink-0 rounded-md border border-cyan-400/25 bg-cyan-400/10 px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
+                            >
+                              {songDownloading === group.audio ? "..." : "Save"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
 

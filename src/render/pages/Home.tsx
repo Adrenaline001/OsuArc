@@ -16,6 +16,7 @@ import {
 import type { OsuProfile, OsuProfileScore } from "../../app/ipc/osuProfile";
 import { Temporary } from "../components/Temporary";
 import { glassButtonClass, IconFrame, labelClass } from "../components/util/ModernUI";
+import { WhatsNewModal } from "../components/WhatsNewModal";
 
 type HomeMap = {
   setId: number;
@@ -1058,6 +1059,7 @@ export const Home = () => {
 
   return (
     <div>
+      <WhatsNewModal />
       <div className="relative min-h-screen overflow-hidden home-page">
           {(homeCoverImages[0] || maps.recent[0]?.cover) && (
             <div className="pointer-events-none absolute inset-x-0 top-0 h-64 overflow-hidden">

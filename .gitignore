@@ -1,4 +1,6 @@
 AI_IMPLEMENT.md
+AGENTS.md
+HANDOFF.md
 .env
 .env.*
 !.env.example

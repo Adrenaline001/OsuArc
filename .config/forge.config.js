@@ -98,27 +98,30 @@ module.exports = {
     },
   ],
   plugins: [
-    ["@electron-forge/plugin-webpack", {
-      port: resolvedPort,
-      loggerPort: resolvedLoggerPort,
-      devContentSecurityPolicy: `default-src 'self' 'unsafe-inline' data: https: blob:; img-src 'self' data: https: http: blob: https://assets.ppy.sh https://b.ppy.sh https://*.ppy.sh; connect-src 'self' ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:* https://*; script-src 'self' 'unsafe-eval' https://cdnjs.buymeacoffee.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:;`,
-      devServer: {
-        host: "127.0.0.1",
-      },
-      mainConfig: "./.config/webpack.main.config.js",
-      renderer: {
-        config: "./.config/webpack.renderer.config.js",
-        entryPoints: [
-          {
-            html: "./src/render/index.html",
-            js: "./src/renderer.tsx",
-            name: "main_window",
-            preload: {
-              js: "./src/preload.ts",
+    {
+      name: "@electron-forge/plugin-webpack",
+      config: {
+        port: resolvedPort,
+        loggerPort: resolvedLoggerPort,
+        devContentSecurityPolicy: `default-src 'self' 'unsafe-inline' data: https: blob:; img-src 'self' data: https: http: blob: https://assets.ppy.sh https://b.ppy.sh https://*.ppy.sh; connect-src 'self' ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:* https://*; script-src 'self' 'unsafe-eval' https://cdnjs.buymeacoffee.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:;`,
+        devServer: {
+          host: "127.0.0.1",
+        },
+        mainConfig: "./.config/webpack.main.config.js",
+        renderer: {
+          config: "./.config/webpack.renderer.config.js",
+          entryPoints: [
+            {
+              html: "./src/render/index.html",
+              js: "./src/renderer.tsx",
+              name: "main_window",
+              preload: {
+                js: "./src/preload.ts",
+              },
             },
-          },
-        ],
+          ],
+        },
       },
-    }],
+    },
   ],
 };

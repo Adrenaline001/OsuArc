@@ -1,4 +1,4 @@
-import farmStreamSeedData from "../../assets/farm-stream-seed.json";
+﻿import farmStreamSeedData from "../../assets/farm-stream-seed.json";
 import { COLLECTOR_CATEGORY_SEED } from "../../app/ipc/collector-category-seed";
 
 // Hinamizawa uses a different label order for two farm combos.
@@ -23,7 +23,7 @@ export const FARM_MODS = [
 export const LOCKED_CARD_MODS = ["NM", "HD", "HR", "HDHR", "DT", "HDDT"] as const;
 
 export const FARM_TYPE_OPTIONS = [
-  { id: "stream", label: "Stream", emoji: "🌊", note: "Collector stream lists" },
+  { id: "stream", label: "Stream", emoji: "🏃", note: "Collector stream lists" },
   { id: "jump", label: "Jump", emoji: "🦘", note: "Collector jump lists" },
   { id: "speed", label: "Speed", emoji: "⚡", note: "Collector speed lists" },
   { id: "mostPlayed", label: "Popular maps", emoji: "🔥", note: "Top plays + favourites" },
@@ -202,6 +202,24 @@ const round = (value: number, digits = 1) => {
 // star rating/AR/BPM in the bundled index, so mod-adjusted star/AR values are
 // estimates and must be labelled as such in the UI. Prefer base stats when
 // accuracy matters.
+// Rough osu!standard accuracy->PP factor (used only for filtering/sorting when accuracy != 100).
+// Real per-card PP at selected accuracy is fetched from Hinamizawa pp-calc in the UI.
+export const ppAccuracyMultiplier = (accuracy: number): number => {
+  const a = Math.min(100, Math.max(0, accuracy));
+  if (a >= 100) return 1;
+  // Conservative osu!standard accuracy->PP curve for range filtering.
+  // Real per-card PP comes from Hinamizawa pp-calc in the UI when available;
+  // this estimate is intentionally a bit strict to avoid showing below-min maps.
+  const points: Array<[number, number]> = [[100,1],[99,0.94],[98,0.885],[97,0.83],[96,0.775],[95,0.72],[94,0.675],[93,0.63],[92,0.585],[90,0.52],[85,0.39],[80,0.29],[75,0.22],[70,0.16],[60,0.09],[50,0.045]];
+  for (let i=0;i<points.length-1;i++){
+    const [a1,m1]=points[i]; const [a2,m2]=points[i+1];
+    if (a <= a1 && a >= a2) {
+      const t=(a-a2)/(a1-a2); return m2 + t*(m1-m2);
+    }
+  }
+  return 0.045;
+};
+
 export const adjustedStats = (difficulty: FarmDifficulty, mod: string) => {
   let ar = difficulty.ar;
   let bpm = difficulty.bpm;
@@ -221,15 +239,17 @@ export const adjustedStats = (difficulty: FarmDifficulty, mod: string) => {
   if (hasDt) {
     bpm = round(bpm * 1.5);
     length = round(length / 1.5);
-    // DT AR uses the ms curve; this is a close approximation for display.
+    // DT AR uses the ms curve; branch on resulting ms (not base ms).
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
-    const dtAr = ms <= 1200 ? (1800 - ms / 1.5) / 120 : 5 + (1200 - ms / 1.5) / 150;
+    const dtMs = ms / 1.5;
+    const dtAr = dtMs > 1200 ? (1800 - dtMs) / 120 : 5 + (1200 - dtMs) / 150;
     ar = round(Math.min(11, Math.max(0, dtAr)));
   } else if (hasHt) {
     bpm = round(bpm * 0.75);
     length = round(length / 0.75);
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
-    const htAr = ms <= 1200 ? (1800 - ms / 0.75) / 120 : 5 + (1200 - ms / 0.75) / 150;
+    const htMs = ms / 0.75;
+    const htAr = htMs > 1200 ? (1800 - htMs) / 120 : 5 + (1200 - htMs) / 150;
     ar = round(Math.min(11, Math.max(0, htAr)));
   }
 
@@ -277,30 +297,146 @@ export interface FarmRecommendOptions {
   modAdjusted: boolean;
   sort: FarmSort;
   randomSeed?: number;
+  accuracy?: number;
+  // When false, PP min/max matches 100% PP. Default true = match PP at selected accuracy.
+  useAccuracyForRange?: boolean;
 }
+
+export interface SimilarFarmOptions {
+  targetSetId: number;
+  targetDifficultyId: number;
+  mod: string;
+  types: FarmTypeId[];
+  minAr: number | null;
+  maxAr: number | null;
+  minBpm: number | null;
+  maxBpm: number | null;
+  minStars: number | null;
+  maxStars: number | null;
+  modAdjusted: boolean;
+  limit?: number;
+}
+
+export interface SimilarFarmRecommendation extends FarmRecommendation {
+  similarity: number;
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const normDiff = (a: number, b: number, scale: number) => clamp01(1 - Math.abs(a - b) / Math.max(scale, 0.0001));
+const formatLength = (seconds: number) => {
+  const safe = Math.max(0, Math.round(seconds));
+  return Math.floor(safe / 60) + ":" + String(safe % 60).padStart(2, "0");
+};
+
+const getDifficultyById = (set: FarmSet, id: number): FarmDifficulty | undefined =>
+  (set.difficulties || []).find((d) => d.id === id) || baseDifficulty(set);
+
+export const recommendSimilarFarmSets = (options: SimilarFarmOptions): SimilarFarmRecommendation[] => {
+  const index = farmIndexState;
+  if (!index) return [];
+  const targetSet = index.sets.find((s) => s.setId === options.targetSetId);
+  if (!targetSet) return [];
+  const targetDiff = getDifficultyById(targetSet, options.targetDifficultyId);
+  if (!targetDiff) return [];
+  const key = indexPpKey(options.mod);
+  const targetPp = targetSet.pp[key];
+  if (!Number.isFinite(targetPp)) return [];
+
+  const targetStats = options.modAdjusted
+    ? adjustedStats(targetDiff, options.mod)
+    : { ar: targetDiff.ar, bpm: targetDiff.bpm, stars: targetDiff.stars, length: targetDiff.length, isEstimated: false };
+  const targetPpPerMin = (targetPp as number) / Math.max(1, targetStats.length / 60);
+  const targetTagSet = new Set(allTagsForSet(targetSet));
+
+  const out: SimilarFarmRecommendation[] = [];
+  for (const set of index.sets) {
+    if (set.setId === targetSet.setId) continue;
+    const pp = set.pp[key];
+    if (!Number.isFinite(pp)) continue;
+    const difficulty = baseDifficulty(set);
+    if (!difficulty) continue;
+
+    const stats = options.modAdjusted
+      ? adjustedStats(difficulty, options.mod)
+      : { ar: difficulty.ar, bpm: difficulty.bpm, stars: difficulty.stars, length: difficulty.length, isEstimated: false };
+
+    if (!inRange(stats.ar, options.minAr, options.maxAr)) continue;
+    if (!inRange(stats.bpm, options.minBpm, options.maxBpm)) continue;
+    if (!stats.isEstimated && !inRange(stats.stars, options.minStars, options.maxStars)) continue;
+    if (stats.isEstimated && !inRange(difficulty.stars, options.minStars, options.maxStars)) continue;
+    if (options.types.length && !options.types.some((id) => matchesFarmType(set, id))) continue;
+
+    const ppPerMin = pp / Math.max(1, stats.length / 60);
+
+    // Gameplay-feel similarity (same mod/stats space): weighted distance.
+    const starS = normDiff(stats.stars, targetStats.stars, 2.0);
+    const arS = normDiff(stats.ar, targetStats.ar, 4.0);
+    const bpmS = normDiff(stats.bpm, targetStats.bpm, 120);
+    const lenS = normDiff(stats.length, targetStats.length, 180);
+    const ppS = normDiff(pp, targetPp as number, Math.max(80, (targetPp as number) * 0.35));
+    const ppmS = normDiff(ppPerMin, targetPpPerMin, Math.max(3, targetPpPerMin * 0.45));
+
+    const tags = allTagsForSet(set);
+    let tagOverlap = 0;
+    for (const t of tags) if (targetTagSet.has(t)) tagOverlap++;
+    const tagS = targetTagSet.size ? Math.min(1, tagOverlap / Math.min(3, targetTagSet.size)) : 0;
+
+    const score = starS * 0.30 + ppS * 0.20 + ppmS * 0.15 + bpmS * 0.12 + arS * 0.08 + lenS * 0.10 + tagS * 0.05;
+    const similarity = Math.round(clamp01(score) * 100);
+
+    const reasons: string[] = [];
+    reasons.push(similarity + "% similar");
+    if (starS > 0.9) reasons.push("Stars " + stats.stars.toFixed(2));
+    if (bpmS > 0.9) reasons.push("BPM " + Math.round(stats.bpm));
+    if (arS > 0.9) reasons.push("AR " + stats.ar.toFixed(1));
+    if (lenS > 0.9) reasons.push("Len " + formatLength(stats.length));
+    if (ppS > 0.9) reasons.push(Math.round(pp) + "pp");
+    if (ppmS > 0.9) reasons.push(Math.round(ppPerMin) + " pp/min");
+    for (const t of tags) { if (targetTagSet.has(t) && reasons.length < 5) reasons.push(t); }
+    if (set.creator === targetSet.creator && reasons.length < 5) reasons.push("Same mapper");
+    if (reasons.length === 1) reasons.push("Closest gameplay stats");
+
+    out.push({
+      set,
+      difficulty,
+      pp: round(pp),
+      ppPerMin: round(ppPerMin),
+      fit: round(similarity),
+      reasons: Array.from(new Set(reasons)).slice(0, 4),
+      similarity,
+    });
+  }
+
+  out.sort((a, b) => b.similarity - a.similarity || Math.abs(a.pp - (targetPp as number)) - Math.abs(b.pp - (targetPp as number)) || b.ppPerMin - a.ppPerMin);
+  return out.slice(0, options.limit ?? 200);
+};
 
 export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommendation[] => {
   const index = farmIndexState;
   if (!index) return [];
 
   const key = indexPpKey(options.mod);
+  const accMult = ppAccuracyMultiplier(options.accuracy ?? 100);
   const selectedTypes = new Set(options.types);
-  const out: FarmRecommendation[] = [];
 
   type Rec = FarmRecommendation & { _typeMatched: boolean };
   const matched: Rec[] = [];
   const unmatched: Rec[] = [];
 
   for (const set of index.sets) {
-    const pp = set.pp[key];
-    if (!Number.isFinite(pp)) continue;
+    const ppRaw = set.pp[key];
+    if (!Number.isFinite(ppRaw)) continue;
+    const pp = (ppRaw as number) * accMult;
 
     const difficulty = baseDifficulty(set);
     if (!difficulty) continue;
 
     const typeMatched = !selectedTypes.size || options.types.some((id) => matchesFarmType(set, id));
 
-    if (!inRange(pp, options.minPp, options.maxPp)) continue;
+    // PP range can match 100% PP or PP at selected accuracy.
+    const ppForFilter = options.useAccuracyForRange === false ? (ppRaw as number) : pp;
+
+    if (!inRange(ppForFilter, options.minPp, options.maxPp)) continue;
 
     const stats = options.modAdjusted
       ? adjustedStats(difficulty, options.mod)
@@ -312,12 +448,14 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
     if (!stats.isEstimated && !inRange(stats.stars, options.minStars, options.maxStars)) continue;
     if (stats.isEstimated && !inRange(difficulty.stars, options.minStars, options.maxStars)) continue;
 
-    const ppPerMin = pp / Math.max(1, stats.length / 60);
+    // Store raw 100% PP in the recommendation so the UI can apply accuracy once
+    // (avoid double-multiplying acc on the card).
+    const ppPerMin = (ppRaw as number) / Math.max(1, stats.length / 60);
     const mid = options.minPp !== null && options.maxPp !== null
       ? (options.minPp + options.maxPp) / 2
       : options.minPp ?? options.maxPp;
     const fit = mid && mid > 0
-      ? Math.max(0, Math.min(100, 100 - (Math.abs(pp - mid) / mid) * 100))
+      ? Math.max(0, Math.min(100, 100 - (Math.abs(ppForFilter - mid) / mid) * 100))
       : 50;
 
     const reasons: string[] = [];
@@ -336,7 +474,7 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
     const rec: Rec = {
       set,
       difficulty,
-      pp: round(pp),
+      pp: round(ppRaw as number),
       ppPerMin: round(ppPerMin),
       fit: round(fit),
       reasons: uniqueReasons,
@@ -364,3 +502,6 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
   if (selectedTypes.size) unmatched.sort(cmp);
   return strip([...matched, ...unmatched]);
 };
+
+
+

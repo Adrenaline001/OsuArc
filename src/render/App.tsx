@@ -1,7 +1,7 @@
 import { Menu } from "./components/layout/Menu";
 import "./index.css";
 import { Query } from "./pages/Query";
-import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Downloads } from "./pages/Downloads";
 import { Home } from "./pages/Home";
 import { useEffect, useState } from "react";

@@ -39,4 +39,10 @@ module.exports = {
       }),
     ],
   },
+  // Hardening: no source maps and minified output make casual copying/reverse-engineering harder.
+  // This does NOT make the app uncopyable.
+  devtool: false,
+  optimization: {
+    minimize: true,
+  },
 };

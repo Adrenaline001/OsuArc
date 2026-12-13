@@ -1,9 +1,9 @@
 {
     "name": "osuarc",
     "productName": "OsuArc",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "OsuArc - a modern osu! desktop companion for finding, collecting, and managing beatmaps.",
-    "main": ".webpack/main/index.js",
+    "main": ".webpack/main",
     "repository": {
         "type": "git",
         "url": "https://github.com/Adrenaline001/osuarc.git"
@@ -27,7 +27,7 @@
         "email": "",
         "name": "OsuArc"
     },
-    "license": "MIT",
+    "license": "SEE LICENSE IN LICENSE",
     "config": {
         "forge": "./.config/forge.config.js",
         "commitizen": {

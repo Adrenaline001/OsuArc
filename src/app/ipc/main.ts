@@ -61,7 +61,7 @@ import {
 import { handleSaveImage } from "./images";
 import { handleGetBeatmapSetVideos } from "./video";
 import { handleGetFarmIndex } from "./farmIndex";
-import { handleDownloadSong, handleGetSongStatus } from "./audio";
+import { handleDownloadSong, handleGetSetSongs, handleGetSongAudio, handleGetSongStatus } from "./audio";
 import { clearOsuProfileCaches, handleGetOsuProfile } from "./osuProfile";
 import {
   clearSkinCaches,
@@ -170,6 +170,8 @@ ipcMain.handle("get-accuracy-pp", handleGetAccuracyPp);
 ipcMain.handle("save-image", handleSaveImage);
 ipcMain.handle("download-song", handleDownloadSong);
 ipcMain.handle("get-song-status", handleGetSongStatus);
+ipcMain.handle("get-set-songs", handleGetSetSongs);
+ipcMain.handle("get-song-audio", handleGetSongAudio);
 ipcMain.handle("get-osu-home-maps", handleGetOsuHomeMaps);
 ipcMain.handle("get-osu-profile", handleGetOsuProfile);
 ipcMain.handle("import-collector", handleImportCollector);

@@ -89,6 +89,8 @@ import {
   handleSaveImage,
   handleDownloadSong,
   handleGetSongStatus,
+  handleGetSetSongs,
+  handleGetSongAudio,
   handleSetWindowSize
 } from "./system";
 
@@ -115,6 +117,8 @@ export const electronBridge = {
   saveImage: handleSaveImage,
   downloadSong: handleDownloadSong,
   getSongStatus: handleGetSongStatus,
+  getSetSongs: handleGetSetSongs,
+  getSongAudio: handleGetSongAudio,
 
   openUrl: handleOpenUrl,
   openBeatmapInOsu: handleOpenBeatmapInOsu,

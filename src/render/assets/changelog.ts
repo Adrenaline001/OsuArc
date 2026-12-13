@@ -9,6 +9,50 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "1.2",
+    date: Date.parse("2026-12-13T00:00:00Z"),
+    changes: [
+      {
+        title: "Song previews on map cards",
+        changes: [
+          "Every Map Search card has one pink play/pause button that plays the full song used by the selected difficulty, with a spinner while it loads.",
+          "Multi-song map packs now preview and download the exact track each difficulty uses — switch difficulty and the song (and card artwork) follow it.",
+          "Previews start fast: picking a difficulty warms that track in the background and hovering the play button preloads it.",
+          "Changing difficulty stops the current song, so each difficulty previews as its own track.",
+        ],
+      },
+      {
+        title: "Modern mini player",
+        changes: [
+          "New compact player fixed to the bottom-right with play/pause, a draggable seek timeline with time labels, full-range volume, and close (✕ stops the song).",
+          "The mini player is shared by Map Search and Farm Finder, and keeps playing while you move between pages.",
+        ],
+      },
+      {
+        title: "Farm Finder: song previews & similar maps",
+        changes: [
+          "Farm Finder cards now have the same one-button song preview, playing the recommended difficulty's exact song (hover to prefetch).",
+          "New Similar button finds maps with similar gameplay feel (stars, AR, BPM, length, PP) from the local farm index, with a Clear similar action.",
+        ],
+      },
+      {
+        title: "Farm Finder: accuracy PP fixes",
+        changes: [
+          "Accuracy % affects PP filtering/sorting and card PP correctly (no more double-applied accuracy).",
+          "A checkbox chooses whether the PP range matches 100% PP or PP at the selected accuracy.",
+          "Card PP shows the 100% PP as the main value, with the accuracy-adjusted PP below it when accuracy is under 100%.",
+          "Fixed DT/HT AR display and garbled farm-type labels/icons.",
+        ],
+      },
+      {
+        title: "What's New refresh",
+        changes: [
+          "The What's New popup and page now list only the headline features that work, each tagged with the release it shipped in.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.1",
     date: Date.parse("2026-12-04T00:00:00Z"),
     changes: [

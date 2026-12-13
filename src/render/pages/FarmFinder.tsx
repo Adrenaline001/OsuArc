@@ -1,10 +1,12 @@
-﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 import { useSettings } from "../context/SettingsProvider";
 import { useStickyState } from "../hooks/useStickyState";
 import { useVideoMode, useVideoModes, VideoModeCardControl } from "../components/VideoModePicker";
 import { useBeatmapSetVideos } from "../hooks/useBeatmapSetVideos";
+import { MiniPlayer } from "../components/MiniPlayer";
+import { playSongAudio, prefetchSongAudio, useSongPlayer } from "../lib/songPlayer";
 import {
   adjustedStats,
   matchesFarmType,
@@ -20,6 +22,9 @@ import {
   LOCKED_CARD_MODS,
   ppModKey,
   recommendFarmSets,
+  recommendSimilarFarmSets,
+  ppAccuracyMultiplier,
+  SimilarFarmRecommendation,
 } from "../lib/farmIndex";
 
 const PAGE_SIZE = 20;
@@ -97,6 +102,54 @@ const FarmVideoChoice: React.FC<{ setId: number; hasVideo: boolean }> = ({ setId
   );
 };
 
+const farmSongKey = (item: FarmRecommendation) => `${item.set.setId}:${item.difficulty.id}`;
+
+const loadFarmSong = (item: FarmRecommendation) =>
+  window.electron.getSongAudio(item.set.setId, item.difficulty.id, item.difficulty.version);
+
+const prefetchFarmSong = (item: FarmRecommendation) => {
+  prefetchSongAudio(farmSongKey(item), () => loadFarmSong(item));
+};
+
+const toggleFarmSong = async (item: FarmRecommendation) => {
+  const res = await playSongAudio(farmSongKey(item), () => loadFarmSong(item));
+  if (!res.ok && res.message) toast.error(res.message);
+};
+
+/**
+ * Play button for one farm card. It subscribes to the shared song player on its
+ * own so playback updates only re-render the small buttons, not every card.
+ */
+const FarmSongButton: React.FC<{ item: FarmRecommendation }> = ({ item }) => {
+  const songPlayer = useSongPlayer();
+  const key = farmSongKey(item);
+  const buffering = songPlayer.loading && songPlayer.key === key;
+  const playing = !songPlayer.loading && songPlayer.key === key;
+  return (
+    <button
+      type="button"
+      data-farm-song-play
+      onClick={() => void toggleFarmSong(item)}
+      onPointerEnter={() => prefetchFarmSong(item)}
+      onFocus={() => prefetchFarmSong(item)}
+      disabled={buffering}
+      aria-label={playing ? `Stop the song for ${item.difficulty.version}` : `Play the song for ${item.difficulty.version}`}
+      title={buffering ? "Loading this difficulty's song." : playing ? "Stop this difficulty's song" : `Play the song used by ${item.difficulty.version}`}
+      className={`absolute bottom-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border text-[13px] shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all active:scale-95 ${playing ? "border-[rgba(244,114,182,0.75)] bg-[rgba(244,114,182,0.85)] text-white shadow-[0_0_18px_rgba(244,114,182,.45)]" : "border-white/20 bg-black/55 text-white hover:border-[rgba(244,114,182,0.6)] hover:bg-[rgba(244,114,182,0.18)]"} disabled:cursor-wait`}
+    >
+      {buffering ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin">
+          <path d="M12 2v3M19.1 5a10 10 0 1 0 0 14L12 18m7 2a13 13 0 0 0-7-2" />
+        </svg>
+      ) : playing ? (
+        "❚❚"
+      ) : (
+        "▶"
+      )}
+    </button>
+  );
+};
+
 export const FarmFinder = () => {
   const { settings } = useSettings();
   const isLazer = settings.osuClientMode === "lazer";
@@ -104,6 +157,7 @@ export const FarmFinder = () => {
   const [farmPp, setFarmPp] = useStickyState<string>("", "home-search-farm-pp");
   const [farmPpMax, setFarmPpMax] = useStickyState<string>("", "home-search-farm-pp-max");
   const [farmAccuracy, setFarmAccuracy] = useStickyState<number>(100, "home-search-farm-accuracy");
+  const [farmPpUsesAccuracy, setFarmPpUsesAccuracy] = useStickyState<boolean>(true, "home-search-farm-pp-uses-acc");
   const [farmTypes, setFarmTypes] = useStickyState<FarmTypeId[]>([], "home-search-farm-types");
   const [farmSort, setFarmSort] = useStickyState<FarmSort>("random", "home-search-farm-sort-v2");
   const [mapSource, setMapSource] = useStickyState<FarmMapSource>("all", "home-search-farm-map-source");
@@ -111,6 +165,8 @@ export const FarmFinder = () => {
   const [ranges, setRanges] = useStickyState<Ranges>(EMPTY_RANGES, "home-search-farm-ranges-v1");
   const [extraMods, setExtraMods] = useStickyState<string[]>([], "home-search-farm-extra-mods");
   const { modeForSet } = useVideoModes();
+
+  const [similarTarget, setSimilarTarget] = useState<FarmRecommendation | null>(null);
 
   const [farmIndexReady, setFarmIndexReady] = useState(false);
   const [farmIndexError, setFarmIndexError] = useState<string | null>(null);
@@ -187,10 +243,27 @@ export const FarmFinder = () => {
     return () => { active = false; };
   }, []);
 
+  const safeFarmMod = (FARM_MODS as readonly string[]).includes(farmMod) ? farmMod : "HDDT";
+
   const recommendations = useMemo(() => {
-    const safeMod = (FARM_MODS as readonly string[]).includes(farmMod) ? farmMod : "HDDT";
+    if (similarTarget) {
+      return recommendSimilarFarmSets({
+        targetSetId: similarTarget.set.setId,
+        targetDifficultyId: similarTarget.difficulty.id,
+        mod: safeFarmMod,
+        types: farmTypes.filter((id) => FARM_TYPE_OPTIONS.some((option) => option.id === id)) as FarmTypeId[],
+        minAr: numberOrNull(ranges.Ar.min),
+        maxAr: numberOrNull(ranges.Ar.max),
+        minBpm: numberOrNull(ranges.Bpm.min),
+        maxBpm: numberOrNull(ranges.Bpm.max),
+        minStars: numberOrNull(ranges.Stars.min),
+        maxStars: numberOrNull(ranges.Stars.max),
+        modAdjusted: true,
+        limit: 200,
+      }) as unknown as FarmRecommendation[];
+    }
     return recommendFarmSets({
-      mod: safeMod,
+      mod: safeFarmMod,
       minPp: numberOrNull(farmPp),
       maxPp: numberOrNull(farmPpMax),
       types: farmTypes.filter((id) => FARM_TYPE_OPTIONS.some((option) => option.id === id)) as FarmTypeId[],
@@ -203,8 +276,10 @@ export const FarmFinder = () => {
       modAdjusted: true,
       sort: farmSort,
       randomSeed,
+      accuracy: farmAccuracy,
+      useAccuracyForRange: farmPpUsesAccuracy,
     });
-  }, [farmIndexReady, farmMod, farmPp, farmPpMax, farmTypes, ranges, farmSort, randomSeed]);
+  }, [farmIndexReady, similarTarget, safeFarmMod, farmPp, farmPpMax, farmTypes, ranges, farmSort, randomSeed, farmAccuracy, farmPpUsesAccuracy]);
 
   const sourceCounts = useMemo(() => {
     let owned = 0;
@@ -215,10 +290,24 @@ export const FarmFinder = () => {
   }, [recommendations, ownedIds]);
 
   const visibleRecommendations = useMemo(() => {
-    if (mapSource === "owned") return recommendations.filter((item) => ownedIds.has(item.set.setId));
-    if (mapSource === "missing") return recommendations.filter((item) => !ownedIds.has(item.set.setId));
-    return recommendations;
-  }, [recommendations, mapSource, ownedIds]);
+    let out = recommendations;
+    if (mapSource === "owned") out = out.filter((item) => ownedIds.has(item.set.setId));
+    if (mapSource === "missing") out = out.filter((item) => !ownedIds.has(item.set.setId));
+    // When matching PP range at selected accuracy, prefer exact pp-calc values when available.
+    // The index-based filter uses a conservative estimate; this removes maps that still fall below min.
+    if (farmPpUsesAccuracy && farmAccuracy !== 100) {
+      const min = farmPp === "" ? undefined : Math.max(0, Number(farmPp));
+      const max = farmPpMax === "" ? undefined : Math.max(0, Number(farmPpMax));
+      out = out.filter((item) => {
+        const exact = accuracyPp[`${item.difficulty.id}:${safeFarmMod}:${farmAccuracy}`];
+        if (typeof exact !== "number") return true; // keep until exact value is known
+        if (min !== undefined && exact < min) return false;
+        if (max !== undefined && exact > max) return false;
+        return true;
+      });
+    }
+    return out;
+  }, [recommendations, mapSource, ownedIds, farmPpUsesAccuracy, farmAccuracy, farmPp, farmPpMax, accuracyPp, safeFarmMod]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRecommendations.length / PAGE_SIZE));
   const pageItems = useMemo(
@@ -245,7 +334,7 @@ export const FarmFinder = () => {
 
   useEffect(() => {
     setPageNumber(1);
-  }, [farmMod, farmPp, farmPpMax, farmTypes, ranges, farmSort, mapSource]);
+  }, [farmMod, farmPp, farmPpMax, farmTypes, ranges, farmSort, mapSource, similarTarget?.set?.setId, similarTarget?.difficulty?.id]);
 
   useEffect(() => {
     let active = true;
@@ -313,26 +402,31 @@ export const FarmFinder = () => {
   }, []);
 
   // Exact PP for the chosen mod + accuracy, only for the 20 cards on screen.
+  // Exact PP for the chosen mod + accuracy, only for the 20 cards on screen.
   // The bundled index PP is used when the card matches the current mod at 100%.
   useEffect(() => {
     let active = true;
     const jobs = pageItems.map(async (item) => {
       const mod = cardMods[item.set.setId] || farmMod;
-      if (mod === farmMod && farmAccuracy === 100) return;
-      const key = `${item.difficulty.id}:${mod}:${farmAccuracy}`;
-      if (accuracyPp[key] !== undefined) return;
-      const pp = await window.electron.getAccuracyPp(
-        item.difficulty.id,
-        farmAccuracy,
-        ppModKey(mod),
-      );
-      if (active && typeof pp === "number") {
-        setAccuracyPp((prev) => ({ ...prev, [key]: pp }));
+      const modChanged = mod !== farmMod;
+      const requests: Array<{ key: string; acc: number; mod: string }> = [];
+      // If card mod differs from filter mod, fetch 100% PP for that mod so the big number is accurate.
+      if (modChanged) requests.push({ key: `${item.difficulty.id}:${mod}:100`, acc: 100, mod });
+      if (!(mod === farmMod && farmAccuracy === 100)) requests.push({ key: `${item.difficulty.id}:${mod}:${farmAccuracy}`, acc: farmAccuracy, mod });
+      // When filtering by accuracy PP, also fetch exact PP for the farm mod so range filtering can use real values.
+      if (farmPpUsesAccuracy && farmAccuracy !== 100 && modChanged) {
+        requests.push({ key: `${item.difficulty.id}:${farmMod}:${farmAccuracy}`, acc: farmAccuracy, mod: farmMod });
+      }
+      for (const req of requests) {
+        if (accuracyPp[req.key] !== undefined) continue;
+        const pp = await window.electron.getAccuracyPp(item.difficulty.id, req.acc, ppModKey(req.mod));
+        if (active && typeof pp === "number") setAccuracyPp((prev) => (prev[req.key] !== undefined ? prev : { ...prev, [req.key]: pp }));
       }
     });
     void Promise.all(jobs);
     return () => { active = false; };
-  }, [pageItems, cardMods, farmAccuracy, farmMod, accuracyPp]);
+  }, [pageItems, cardMods, farmAccuracy, farmMod, farmPpUsesAccuracy, accuracyPp]);
+
 
   const toggleType = (id: FarmTypeId) => {
     setFarmTypes((prev) => prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id]);
@@ -343,6 +437,7 @@ export const FarmFinder = () => {
   };
 
   const resetAll = () => {
+    setSimilarTarget(null);
     setFarmMod("HDDT");
     setFarmPp("");
     setFarmPpMax("");
@@ -414,9 +509,13 @@ export const FarmFinder = () => {
   };
 
   const downloadSong = (item: FarmRecommendation) => {
+    // Pass the recommended difficulty so multi-song packs save the exact song
+    // that difficulty uses (and name the file after it).
     void window.electron.downloadSong(
       item.set.setId,
       `${item.set.artist} - ${item.set.title}`,
+      item.difficulty.id,
+      item.difficulty.version,
     );
   };
 
@@ -561,6 +660,7 @@ export const FarmFinder = () => {
             </button>
           </div>
 
+
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
               <span className={labelClass}>PP MIN</span>
@@ -584,18 +684,36 @@ export const FarmFinder = () => {
                 className={inputClass}
               />
             </label>
-            <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
-              <span className={labelClass}>ACCURACY %</span>
-              <input
-                type="number"
-                min="50"
-                max="100"
-                step="0.1"
-                value={farmAccuracy}
-                onChange={(e) => setFarmAccuracy(Math.min(100, Math.max(50, Number(e.target.value) || 100)))}
-                className={inputClass}
-              />
-            </label>
+            <div className="rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
+              <label className="block">
+                <span className={labelClass}>ACCURACY % (PP)</span>
+                <input
+                  type="number"
+                  min="50"
+                  max="100"
+                  step="0.5"
+                  value={farmAccuracy}
+                  onChange={(e) => { const v = e.target.value; if (v === "") { setFarmAccuracy(100); return; } const n = Number(v); if (Number.isFinite(n)) setFarmAccuracy(n); }} onBlur={() => setFarmAccuracy((prev) => Math.min(100, Math.max(50, Number.isFinite(prev) ? prev : 100)))}
+                  className={inputClass}
+                />
+              </label>
+              <label className={`mt-2.5 inline-flex select-none items-center gap-2.5 ${farmAccuracy === 100 ? "cursor-not-allowed opacity-45" : "cursor-pointer group"}`}>
+                <span className="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+                  <input
+                    type="checkbox"
+                    checked={farmPpUsesAccuracy}
+                    disabled={farmAccuracy === 100}
+                    onChange={(e) => setFarmPpUsesAccuracy(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span className="h-[18px] w-[18px] rounded-[6px] border border-white/15 bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,.06)] transition-all duration-150 peer-checked:border-amber-300/70 peer-checked:bg-amber-300/20 peer-checked:shadow-[0_0_0_3px_rgba(251,191,36,.08)] peer-focus-visible:ring-2 peer-focus-visible:ring-amber-300/40 peer-focus-visible:ring-offset-0 group-hover:border-amber-300/40" />
+                  <svg viewBox="0 0 12 12" className="pointer-events-none absolute h-2.5 w-2.5 text-amber-200 opacity-0 scale-75 transition-all duration-150 peer-checked:opacity-100 peer-checked:scale-100" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2.2 6.2 4.8 8.7 9.8 3.4" />
+                  </svg>
+                </span>
+                <span className="text-[10px] leading-tight text-slate-300 transition-colors group-hover:text-slate-100">Match PP range at this accuracy</span>
+              </label>
+            </div>
           </div>
 
           <div className="mt-4 rounded-2xl border border-white/5 bg-black/20 p-3">
@@ -754,10 +872,26 @@ export const FarmFinder = () => {
       <div ref={resultsRef} className="scroll-mt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.03] to-transparent px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,.04)]">
           <div className="min-w-0">
-            <h2 className="text-lg font-black tracking-tight text-white">Random map picks</h2>
+            <h2 className="text-lg font-black tracking-tight text-white">{similarTarget ? "Similar gameplay maps" : "Random map picks"}</h2>
             <p className="truncate font-mono text-[10px] text-slate-500">
-              {visibleRecommendations.length.toLocaleString()} random picks · {typeLabel} · {sourceLabel} · page {pageNumber} of {pageCount} · {PAGE_SIZE} cards
+              {similarTarget
+                ? `Similar to ${similarTarget.set.artist} - ${similarTarget.set.title} [${similarTarget.difficulty.version}] • ${visibleRecommendations.length.toLocaleString()} matches • ${safeFarmMod} • page ${pageNumber} of ${pageCount}`
+                : `${visibleRecommendations.length.toLocaleString()} random picks • ${typeLabel} • ${sourceLabel} • page ${pageNumber} of ${pageCount} • ${PAGE_SIZE} cards`}
             </p>
+            {similarTarget && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-100">
+                  Matching gameplay: stars / AR / BPM / length / PP ({safeFarmMod})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSimilarTarget(null)}
+                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-200 hover:border-amber-300/40 hover:text-white"
+                >
+                  Clear similar
+                </button>
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className={`${farmHeaderControlClass} !px-2 text-slate-300`}>
@@ -895,9 +1029,12 @@ export const FarmFinder = () => {
             {pageItems.map((item) => {
               const cardMod = cardMods[item.set.setId] || farmMod;
               const accuracyKey = `${item.difficulty.id}:${cardMod}:${farmAccuracy}`;
-              const shownPp = cardMod === farmMod && farmAccuracy === 100
-                ? item.pp
-                : (accuracyPp[accuracyKey] ?? item.pp);
+              const accMult = ppAccuracyMultiplier(farmAccuracy);
+              // item.pp is now raw 100% PP; apply accuracy once for the acc line.
+              const basePp100 = (cardMod !== farmMod && accuracyPp[`${item.difficulty.id}:${cardMod}:100`] !== undefined)
+                ? (accuracyPp[`${item.difficulty.id}:${cardMod}:100`] as number)
+                : item.pp;
+              const shownPp = accuracyPp[accuracyKey] ?? Math.round(basePp100 * accMult * 10) / 10;
               const stats = adjustedStats(item.difficulty, cardMod);
               const ppPerMin = shownPp / Math.max(1, stats.length / 60);
               const tags = allTagsForSet(item.set);
@@ -944,7 +1081,8 @@ export const FarmFinder = () => {
                       <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${isDownloading || isOpening ? "animate-pulse bg-cyan-300" : owned ? "bg-emerald-300" : "bg-amber-300"}`} />
                       {isDownloading ? "DOWNLOADING" : isOpening ? "OPENING OSU!" : owned ? "OWNED" : "NOT OWNED"}
                     </div>
-                    <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-3">
+                    <FarmSongButton item={item} />
+                    <div className="absolute bottom-3 left-14 right-3.5 flex items-end justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-[14px] font-bold leading-snug tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,.65)]">{item.set.title}</p>
                         <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-300/90">{item.set.artist} · {item.set.creator}</p>
@@ -955,7 +1093,8 @@ export const FarmFinder = () => {
                           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,.8)]" />
                           <p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-amber-200/70">PP</p>
                         </div>
-                        <p className="mt-1 font-mono text-[24px] font-bold leading-none tracking-tight text-amber-100 tabular-nums">{Math.round(shownPp)}</p>
+                        <p className="mt-1 font-mono text-[24px] font-bold leading-none tracking-tight text-amber-100 tabular-nums">{Math.round(basePp100)}</p>
+                        {farmAccuracy !== 100 && <p className="font-mono text-[11px] font-semibold text-cyan-100/80">{farmAccuracy}%: {Math.round(shownPp)}pp</p>}
                         <div aria-hidden="true" className="mx-auto mt-1.5 h-0.5 w-10 rounded-full bg-gradient-to-r from-amber-200 to-pink-300" />
                       </div>
                     </div>
@@ -1030,6 +1169,14 @@ export const FarmFinder = () => {
                       </button>
                       <button
                         type="button"
+                        onClick={() => { setSimilarTarget(item); setPageNumber(1); window.setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); toast.info(`Finding similar gameplay to ${item.set.title}`); }}
+                        className={`rounded-xl border px-2.5 py-2 font-mono text-[10px] font-semibold transition ${similarTarget?.set?.setId === item.set.setId && similarTarget?.difficulty?.id === item.difficulty.id ? "border-amber-300/50 bg-amber-300/15 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-amber-300/40 hover:bg-amber-300/[0.06] hover:text-white"}`}
+                        title="Find maps with similar gameplay (stars, AR, BPM, length, PP feel)"
+                      >
+                        Similar
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => downloadSet(item.set.setId)}
                         className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 font-mono text-[10px] font-semibold text-slate-300 transition hover:border-cyan-300/40 hover:bg-cyan-300/[0.06] hover:text-white"
                       >
@@ -1050,6 +1197,15 @@ export const FarmFinder = () => {
           </div>
         )}
       </div>
+
+      {/* Shared app-wide mini player (bottom-right). */}
+      <MiniPlayer />
     </div>
   );
 };
+
+
+
+
+
+

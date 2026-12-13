@@ -35,11 +35,35 @@ export const handleSetWindowSize = (width: number, height: number) =>
 export const handleSaveImage = (url: string, suggestedName: string, fallbackUrl?: string) =>
   ipcRenderer.invoke("save-image", url, suggestedName, fallbackUrl) as Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
 
-export const handleDownloadSong = (setId: number, suggestedName: string) =>
-  ipcRenderer.invoke("download-song", setId, suggestedName) as Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
+export const handleDownloadSong = (setId: number, suggestedName: string, beatmapId?: number, version?: string) =>
+  ipcRenderer.invoke("download-song", setId, suggestedName, beatmapId, version) as Promise<{ ok: boolean; canceled?: boolean; path?: string; message?: string }>;
 
 export const handleGetSongStatus = (setId: number) =>
   ipcRenderer.invoke("get-song-status", setId) as Promise<"ready" | "preparing" | "unavailable">;
+
+export type SetSongEntry = { beatmapId: number | null; version: string; audio: string };
+export type SetSongsResult = {
+  ok: boolean;
+  source: "local" | "archive" | "none";
+  entries: SetSongEntry[];
+  needsArchive?: boolean;
+  message?: string;
+};
+export type SongAudioResult = {
+  ok: boolean;
+  bytes?: Uint8Array;
+  mime?: string;
+  filename?: string;
+  source?: "local" | "archive" | "music";
+  multiSong?: boolean;
+  message?: string;
+};
+
+export const handleGetSetSongs = (setId: number, allowArchive = false) =>
+  ipcRenderer.invoke("get-set-songs", setId, allowArchive) as Promise<SetSongsResult>;
+
+export const handleGetSongAudio = (setId: number, beatmapId?: number, version?: string) =>
+  ipcRenderer.invoke("get-song-audio", setId, beatmapId, version) as Promise<SongAudioResult>;
 
 export const handleOpenBeatmapInOsu = (setId: number, beatmapId?: number, version?: string) =>
   ipcRenderer.invoke("open-beatmap-in-osu", setId, beatmapId, version) as Promise<{ ok: boolean; message?: string; path?: string }>;
