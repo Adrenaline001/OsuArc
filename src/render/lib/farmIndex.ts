@@ -230,37 +230,35 @@ export const adjustedStats = (difficulty: FarmDifficulty, mod: string) => {
   const hasDt = mod.includes("DT") || mod.includes("NC");
   const hasHt = mod.includes("HT");
 
+  // HR/EZ adjust the base AR first (osu! applies these before speed mods).
   if (hasHr) {
-    ar = Math.min(10, round(ar * 1.4));
+    ar = Math.min(10, ar * 1.4);
   } else if (hasEz) {
-    ar = round(ar * 0.5);
+    ar = ar * 0.5;
   }
 
+  // DT/HT then change approach timing. DT can push AR above 10 (AR10+DT = 11).
   if (hasDt) {
-    bpm = round(bpm * 1.5);
-    length = round(length / 1.5);
-    // DT AR uses the ms curve; branch on resulting ms (not base ms).
+    bpm = bpm * 1.5;
+    length = length / 1.5;
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
     const dtMs = ms / 1.5;
     const dtAr = dtMs > 1200 ? (1800 - dtMs) / 120 : 5 + (1200 - dtMs) / 150;
-    ar = round(Math.min(10, Math.max(0, dtAr)));
+    ar = Math.min(11, Math.max(-5, dtAr));
   } else if (hasHt) {
-    bpm = round(bpm * 0.75);
-    length = round(length / 0.75);
+    bpm = bpm * 0.75;
+    length = length / 0.75;
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
     const htMs = ms / 0.75;
     const htAr = htMs > 1200 ? (1800 - htMs) / 120 : 5 + (1200 - htMs) / 150;
-    ar = round(Math.min(10, Math.max(0, htAr)));
+    ar = Math.min(11, Math.max(-5, htAr));
   }
 
-  // No reliable per-mod star rating is available in the bundled index.
-  // Keep stars as the base difficulty rating and expose isEstimated so the UI
-  // can avoid presenting fake precision.
   return {
-    ar,
-    bpm,
+    ar: round(ar, 2),
+    bpm: round(bpm, 0),
     stars: round(stars, 2),
-    length,
+    length: round(length, 0),
     isEstimated: hasHr || hasEz || hasDt || hasHt || mod.includes("FL"),
   };
 };
