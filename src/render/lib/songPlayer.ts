@@ -23,7 +23,18 @@ let audio: HTMLAudioElement | null = null;
 let objectUrl: string | null = null;
 let state: SongPlayerState = { key: null, loading: false, paused: false, currentTime: 0, duration: NaN };
 let repeatKey: string | null = null; // when set, the current song replays on end
-let songVolume = 1; // 0..1, persists while the app is open
+// Persist volume across restarts. Defaults to 100% until the user changes it.
+const STORED_VOLUME_KEY = "osuarc-song-volume";
+const storedVolume = (() => {
+  if (typeof localStorage === "undefined") return 1;
+  try {
+    const v = Number(localStorage.getItem(STORED_VOLUME_KEY));
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  } catch {
+    return 1;
+  }
+})();
+let songVolume = storedVolume; // 0..1, persists across app restarts
 const listeners = new Set<(state: SongPlayerState) => void>();
 // Recently requested songs kept around so replaying a difficulty is instant.
 // Bounded: holding a few packs of audio is a couple of dozen MB at most, and
@@ -145,6 +156,13 @@ export const setSongRepeat = (key: string | null) => {
 export const setSongVolume = (volume: number) => {
   songVolume = Math.max(0, Math.min(1, volume));
   if (audio) audio.volume = songVolume;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(STORED_VOLUME_KEY, String(songVolume));
+    } catch {
+      // best effort; volume still applies in-session
+    }
+  }
 };
 
 /** Seek the current song to a time in seconds. */

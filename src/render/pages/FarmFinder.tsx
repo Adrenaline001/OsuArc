@@ -664,25 +664,49 @@ export const FarmFinder = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
               <span className={labelClass}>PP MIN</span>
-              <input
-                type="number"
-                min="0"
-                value={farmPp}
-                onChange={(e) => setFarmPp(e.target.value)}
-                placeholder="100"
-                className={inputClass}
-              />
+              <div className="flex items-end gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={farmPp}
+                  onChange={(e) => setFarmPp(e.target.value)}
+                  placeholder="100"
+                  className={inputClass}
+                />
+                {farmPp !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setFarmPp("")}
+                    aria-label="Clear PP min"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/16 text-[13px] text-white/70 transition-all hover:bg-white/12 active:scale-95"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             </label>
             <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
               <span className={labelClass}>PP MAX</span>
-              <input
-                type="number"
-                min="0"
-                value={farmPpMax}
-                onChange={(e) => setFarmPpMax(e.target.value)}
-                placeholder="300"
-                className={inputClass}
-              />
+              <div className="flex items-end gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={farmPpMax}
+                  onChange={(e) => setFarmPpMax(e.target.value)}
+                  placeholder="300"
+                  className={inputClass}
+                />
+                {farmPpMax !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setFarmPpMax("")}
+                    aria-label="Clear PP max"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/16 text-[13px] text-white/70 transition-all hover:bg-white/12 active:scale-95"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             </label>
             <div className="rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
               <label className="block">

@@ -243,14 +243,14 @@ export const adjustedStats = (difficulty: FarmDifficulty, mod: string) => {
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
     const dtMs = ms / 1.5;
     const dtAr = dtMs > 1200 ? (1800 - dtMs) / 120 : 5 + (1200 - dtMs) / 150;
-    ar = round(Math.min(11, Math.max(0, dtAr)));
+    ar = round(Math.min(10, Math.max(0, dtAr)));
   } else if (hasHt) {
     bpm = round(bpm * 0.75);
     length = round(length / 0.75);
     const ms = ar <= 5 ? 1800 - 120 * ar : 1200 - 150 * (ar - 5);
     const htMs = ms / 0.75;
     const htAr = htMs > 1200 ? (1800 - htMs) / 120 : 5 + (1200 - htMs) / 150;
-    ar = round(Math.min(11, Math.max(0, htAr)));
+    ar = round(Math.min(10, Math.max(0, htAr)));
   }
 
   // No reliable per-mod star rating is available in the bundled index.
