@@ -1,9 +1,9 @@
-import axios from "axios";
+﻿import axios from "axios";
 import { app, BrowserWindow, shell } from "electron";
 import { spawn } from "child_process";
-import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { downloadAsset } from "./parallelDownload";
 
 // This is the public repository that holds the installer releases.
 // The updater only reads public GitHub Releases data; no token is stored in the app.
@@ -109,7 +109,7 @@ const errorMessage = (error: any, status?: number) => {
 export const checkForUpdates = async (): Promise<UpdateCheckResult> => {
   const currentVersion = app.getVersion();
   try {
-    emitProgress({ phase: "checking", percent: 0, received: 0, total: 0, message: "Checking GitHub Releasesâ€¦" });
+    emitProgress({ phase: "checking", percent: 0, received: 0, total: 0, message: "Checking GitHub ReleasesÃ¢â‚¬Â¦" });
     const response = await axios.get(releasesUrl, { headers: requestHeaders, timeout: 15000 });
     const release = response.data || {};
     const latestVersion = typeof release.tag_name === "string" ? release.tag_name : currentVersion;
@@ -157,12 +157,13 @@ export const checkForUpdates = async (): Promise<UpdateCheckResult> => {
 const safeFileName = (value: string) => path.basename(value).replace(/[^a-z0-9._-]/gi, "_");
 
 export const downloadUpdate = async (update: UpdateCheckResult): Promise<UpdateDownloadResult> => {
-  if (!update?.asset?.url || !update?.asset?.name) {
+  const asset = update?.asset;
+  if (!asset?.url || !asset?.name) {
     return { ok: false, message: "This update does not have a Windows installer." };
   }
 
   const updateDir = path.join(app.getPath("userData"), "updates");
-  const finalPath = path.join(updateDir, safeFileName(update.asset.name));
+  const finalPath = path.join(updateDir, safeFileName(asset.name));
   const partPath = `${finalPath}.part`;
 
   try {
@@ -170,82 +171,45 @@ export const downloadUpdate = async (update: UpdateCheckResult): Promise<UpdateD
     await fs.promises.rm(finalPath, { force: true }).catch(() => undefined);
     await fs.promises.rm(partPath, { force: true }).catch(() => undefined);
 
-    emitProgress({ phase: "download", percent: 0, received: 0, total: update.asset.size || 0, message: "Downloading installerâ€¦" });
-    const response = await axios.get(update.asset.url, {
-      headers: requestHeaders,
-      responseType: "stream",
-      timeout: 0,
-      maxContentLength: Number.POSITIVE_INFINITY,
-      maxBodyLength: Number.POSITIVE_INFINITY,
+    emitProgress({ phase: "download", percent: 0, received: 0, total: asset.size || 0, message: "Downloading installer..." });
+    const downloaded = await downloadAsset(asset.url, partPath, {
+      size: asset.size,
+      connections: 6,
+      retries: 5,
+      onProgress: ({ received, total, percent }) => emitProgress({
+        phase: "download",
+        percent: Math.min(99, percent),
+        received,
+        total: total || asset.size || 0,
+        message: "Downloading installer...",
+      }),
     });
 
-    const stream: NodeJS.ReadableStream = response.data;
-    const total = Number(response.headers["content-length"]) || update.asset.size || 0;
-    const hash = crypto.createHash("sha256");
-    let received = 0;
-    let lastEmit = 0;
+    if (!downloaded.ok) {
+      await fs.promises.rm(partPath, { force: true }).catch(() => undefined);
+      emitProgress({ phase: "error", percent: 0, received: 0, total: asset.size || 0, message: downloaded.message });
+      return { ok: false, message: downloaded.message };
+    }
 
-    await new Promise<void>((resolve, reject) => {
-      const writer = fs.createWriteStream(partPath);
-      let settled = false;
-
-      const fail = (error: any) => {
-        if (settled) return;
-        settled = true;
-        (stream as any).destroy?.();
-        writer.destroy();
-        fs.promises.rm(partPath, { force: true }).catch(() => undefined);
-        reject(error instanceof Error ? error : new Error(String(error?.message || error || "Download failed.")));
-      };
-
-      stream.on("data", (chunk: Buffer | string) => {
-        const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-        received += buffer.length;
-        hash.update(buffer);
-        const now = Date.now();
-        if (now - lastEmit >= 120) {
-          lastEmit = now;
-          emitProgress({
-            phase: "download",
-            percent: total > 0 ? Math.min(99, Math.round((received / total) * 100)) : 0,
-            received,
-            total,
-            message: "Downloading installerâ€¦",
-          });
-        }
-        if (!writer.write(buffer)) stream.pause?.();
-      });
-      stream.on("error", fail);
-      writer.on("drain", () => stream.resume?.());
-      writer.on("error", fail);
-      writer.on("finish", () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      });
-      stream.on("end", () => writer.end());
-      stream.resume?.();
-    });
-
-    const expectedDigest = update.asset.digest?.toLowerCase();
+    const expectedDigest = asset.digest?.toLowerCase();
     if (expectedDigest && /^sha256:[a-f0-9]{64}$/.test(expectedDigest)) {
-      const actualDigest = `sha256:${hash.digest("hex")}`;
-      emitProgress({ phase: "verifying", percent: 99, received, total, message: "Verifying installerâ€¦" });
+      const actualDigest = (downloaded.digest || "").toLowerCase();
+      emitProgress({ phase: "verifying", percent: 99, received: downloaded.size || 0, total: downloaded.size || 0, message: "Verifying installer..." });
       if (actualDigest !== expectedDigest) {
-        await fs.promises.rm(partPath, { force: true });
+        await fs.promises.rm(partPath, { force: true }).catch(() => undefined);
         return { ok: false, message: "The downloaded installer failed its checksum check." };
       }
     }
 
     await fs.promises.rename(partPath, finalPath);
-    emitProgress({ phase: "done", percent: 100, received, total, message: "Installer downloaded." });
+    emitProgress({ phase: "done", percent: 100, received: downloaded.size || 0, total: downloaded.size || 0, message: "Installer downloaded." });
     return { ok: true, path: finalPath };
   } catch (error: any) {
     emitProgress({
       phase: "error",
       percent: 0,
       received: 0,
-      total: update.asset.size || 0,
+      total: asset.size || 0,
       message: error?.message || "Could not download the installer.",
     });
     return { ok: false, message: error?.message || "Could not download the installer." };
