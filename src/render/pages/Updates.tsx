@@ -142,7 +142,7 @@ export const Updates = () => {
               aria-label="Download and install update"
               onClick={() => void downloadAndInstall()}
               disabled={busy || !info?.updateAvailable}
-              className="inline-flex min-w-[190px] items-center justify-center gap-2 rounded-xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.12)] px-4 py-3 text-sm font-bold text-white shadow-[0_0_24px_rgba(34,211,238,0.08)] transition hover:border-[rgba(34,211,238,0.6)] hover:bg-[rgba(34,211,238,0.2)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-w-[190px] items-center justify-center gap-2 rounded-xl border border-[rgb(var(--accent-500)/0.35)] bg-[rgb(var(--accent-500)/0.12)] px-4 py-3 text-sm font-bold text-white shadow-[0_0_24px_rgb(var(--accent-500)/0.08)] transition hover:border-[rgb(var(--accent-500)/0.6)] hover:bg-[rgb(var(--accent-500)/0.2)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <DownloadRoundedIcon fontSize="inherit" />
               {phase === "downloading" ? `Downloading ${percent}%` : phase === "installing" || phase === "done" ? "Starting installer…" : busy ? "Checking…" : "Download & install"}

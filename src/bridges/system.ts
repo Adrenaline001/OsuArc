@@ -26,6 +26,7 @@ export const handleListenForServerDown = (callback: (down: boolean) => void) => 
 };
 
 export const handleGetPlatform = () => ipcRenderer.invoke("get-platform") as Promise<NodeJS.Platform>;
+export const handleIsPackaged = () => ipcRenderer.invoke("is-packaged") as Promise<boolean>;
 
 export const handleGetFarmIndex = () => ipcRenderer.invoke("get-farm-index") as Promise<unknown>;
 

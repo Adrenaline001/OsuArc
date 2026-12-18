@@ -23,7 +23,7 @@ import { useLocation } from "react-router-dom";
 import { Settings } from "../components/Settings";
 import { clearCollectorCoverMemory } from "../components/CollectorBrowser";
 import { clearSkinScreenshotMemory } from "../components/SkinsBrowser";
-import { useSettings, AccentColor, UiStyle, FontScale } from "../context/SettingsProvider";
+import { useSettings, FontScale, UiStyle } from "../context/SettingsProvider";
 import { clearSearchCacheMemory, clearSongStatusCache } from "./Query";
 import {
   glassButtonClass,
@@ -37,64 +37,71 @@ import {
   sectionClass,
 } from "../components/util/ModernUI";
 
-const accents: { id: AccentColor; label: string; color: string; soft: string }[] = [
-  { id: "cyan", label: "Cyan", color: "#22D3EE", soft: "#67E8F9" },
-  { id: "blue", label: "Sky", color: "#38BDF8", soft: "#7DD3FC" },
-  { id: "purple", label: "Violet", color: "#A78BFA", soft: "#C4B5FD" },
-  { id: "pink", label: "Pink", color: "#F472B6", soft: "#F9A8D4" },
-  { id: "green", label: "Mint", color: "#34D399", soft: "#6EE7B7" },
-  { id: "orange", label: "Amber", color: "#FBBF24", soft: "#FCD34D" },
-  { id: "rose", label: "Rose", color: "#FB7185", soft: "#FDA4AF" },
-];
-
-type ThemeDef = { id: UiStyle; label: string; desc: string; preview: string };
-const themes: ThemeDef[] = [
-  { id: "neon", label: "Neon", desc: "Cyan and violet glow", preview: "radial-gradient(circle at 20% 20%, rgba(34,211,238,.65), transparent 45%), radial-gradient(circle at 80% 80%, rgba(168,85,247,.55), transparent 45%), #060b14" },
-  { id: "aurora", label: "Aurora", desc: "Soft multi-color wash", preview: "radial-gradient(circle at 10% 10%, rgba(103,232,249,.55), transparent 40%), radial-gradient(circle at 90% 20%, rgba(167,139,250,.55), transparent 40%), #070d18" },
-  { id: "glass", label: "Glass", desc: "Bright frosted surfaces", preview: "linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.06)), #101827" },
-  { id: "midnight", label: "Midnight", desc: "Deep navy and steel", preview: "linear-gradient(180deg, #1e2d4d, #050914)" },
-  { id: "ocean", label: "Ocean", desc: "Cool blue depth", preview: "radial-gradient(circle at 25% 20%, rgba(56,189,248,.55), transparent 45%), #071a2c" },
-  { id: "violet", label: "Violet", desc: "Rich purple night", preview: "radial-gradient(circle at 75% 20%, rgba(167,139,250,.6), transparent 45%), #160e2d" },
-  { id: "ember", label: "Ember", desc: "Warm orange glow", preview: "radial-gradient(circle at 20% 80%, rgba(251,146,60,.6), transparent 45%), #24120c" },
-  { id: "forest", label: "Forest", desc: "Calm green tint", preview: "radial-gradient(circle at 80% 15%, rgba(52,211,153,.55), transparent 45%), #07231b" },
-  { id: "mono", label: "Mono", desc: "Clean grayscale", preview: "linear-gradient(180deg, #353a43, #08090c)" },
-  { id: "contrast", label: "Contrast", desc: "Maximum clarity", preview: "linear-gradient(135deg, #020617 70%, rgba(103,232,249,.35))" },
-  { id: "minimal", label: "Minimal", desc: "Flat and distraction-free", preview: "linear-gradient(180deg, #1e293b, #0b1220)" },
-  { id: "default", label: "Classic", desc: "Balanced original look", preview: "radial-gradient(circle at 45% 10%, rgba(45,91,168,.5), transparent 70%), #07101c" },
-];
-
-type ThemeGroup = { key: string; label: string; desc: string; ids: UiStyle[] };
-const themeGroups: ThemeGroup[] = [
-  {
-    key: "vibrant",
-    label: "Glowing & Vibrant",
-    desc: "Bold colors with neon energy",
-    ids: ["neon", "aurora", "ember", "violet"],
-  },
-  {
-    key: "dark",
-    label: "Dark & Atmospheric",
-    desc: "Deep, moody interfaces",
-    ids: ["midnight", "ocean", "mono", "contrast"],
-  },
-  {
-    key: "clean",
-    label: "Clean & Minimal",
-    desc: "Flat, distraction-free looks",
-    ids: ["glass", "minimal", "default"],
-  },
-  {
-    key: "nature",
-    label: "Nature Tones",
-    desc: "Calm, organic colors",
-    ids: ["forest"],
-  },
-];
-
 const fontScales: { id: FontScale; label: string }[] = [
   { id: "sm", label: "Small" },
   { id: "md", label: "Default" },
   { id: "lg", label: "Large" },
+];
+
+const themes: {
+  id: UiStyle;
+  label: string;
+  palette: { name: string; color: string; ratio: number }[];
+}[] = [
+  {
+    id: "navy-pink",
+    label: "Navy Pink",
+    palette: [
+      { name: "Navy", color: "#0F1B3D", ratio: 60 },
+      { name: "White", color: "#FFFFFF", ratio: 30 },
+      { name: "Hot Pink", color: "#FF3D8B", ratio: 10 },
+    ],
+  },
+  {
+    id: "gorest-green",
+    label: "Gorest Green",
+    palette: [
+      { name: "Forest Green", color: "#1F3D2B", ratio: 60 },
+      { name: "Sand Beige", color: "#E8DCC4", ratio: 30 },
+      { name: "Electric Purple", color: "#885CF6", ratio: 10 },
+    ],
+  },
+  {
+    id: "oat-milk",
+    label: "Oat Milk",
+    palette: [
+      { name: "Oat Milk", color: "#EEE5D4", ratio: 60 },
+      { name: "Forest Green", color: "#1D4A35", ratio: 30 },
+      { name: "Fresh Mint", color: "#22E3A2", ratio: 10 },
+    ],
+  },
+  {
+    id: "ocean-mist",
+    label: "Ocean Mist",
+    palette: [
+      { name: "Mist", color: "#DDEFF0", ratio: 60 },
+      { name: "Deep Teal", color: "#123C46", ratio: 30 },
+      { name: "Seafoam", color: "#55D6BE", ratio: 10 },
+    ],
+  },
+  {
+    id: "sunset-clay",
+    label: "Sunset Clay",
+    palette: [
+      { name: "Warm Ivory", color: "#F5E9DA", ratio: 60 },
+      { name: "Deep Plum", color: "#4B2C3F", ratio: 30 },
+      { name: "Coral", color: "#FF7B54", ratio: 10 },
+    ],
+  },
+  {
+    id: "lavender-night",
+    label: "Lavender Night",
+    palette: [
+      { name: "Lavender Fog", color: "#E8E2F4", ratio: 60 },
+      { name: "Midnight Plum", color: "#30243D", ratio: 30 },
+      { name: "Lilac", color: "#B889FF", ratio: 10 },
+    ],
+  },
 ];
 
 type ResolutionDef = { id: string; label: string; width: number; height: number; desc: string };
@@ -146,7 +153,7 @@ const readStoredCacheSize = () => {
 
 export const SettingsPage = () => {
   const location = useLocation();
-  const { settings, toggleDarkMode, setAccent, setUiStyle, setCompactMode, setAnimations, setFontScale, setSharpCorners, setWindowResolution, setOsuApiKey, setOsuUsername, logoutOsuAccount } = useSettings();
+  const { settings, setUiStyle, setCompactMode, setAnimations, setMouseSpotlight, setFontScale, setSharpCorners, setWindowResolution, setOsuApiKey, setOsuUsername, logoutOsuAccount } = useSettings();
   const { ui } = settings;
   const [clearingScope, setClearingScope] = useState<CacheClearScope | null>(null);
   const [storedCache, setStoredCache] = useState(readStoredCacheSize);
@@ -184,8 +191,6 @@ export const SettingsPage = () => {
     return () => window.clearTimeout(id);
   }, [location.state, location.hash, ui.animations]);
 
-  const currentTheme = themes.find((theme) => theme.id === ui.uiStyle) || themes[0];
-
   const applyResolution = async (resolution: ResolutionDef) => {
     if (changingResolution) return;
     setChangingResolution(resolution.id);
@@ -204,9 +209,7 @@ export const SettingsPage = () => {
   );
 
   const applyRecommendedLook = () => {
-    if (!settings.darkMode) toggleDarkMode(true);
-    setAccent("rose");
-    setUiStyle("neon");
+    setUiStyle("navy-pink");
     setCompactMode(true);
     setAnimations(true);
     setFontScale("md");
@@ -274,7 +277,7 @@ export const SettingsPage = () => {
   };
 
   const quickSteps = [
-    { title: "Appearance", status: `${currentTheme.label} · ${ui.accent}`, target: "settings-appearance" },
+    { title: "Appearance", status: "Dark", target: "settings-appearance" },
     { title: "osu! Profile", status: settings.osuApiKey ? "Legacy key saved" : "Add a legacy key", target: "settings-profile" },
     { title: "Installation", status: settings.validPath ? `${settings.beatmapSetCount.toLocaleString()} sets found` : "Choose your osu! folder", target: "settings-downloads" },
     { title: "Window", status: `${settings.windowWidth} × ${settings.windowHeight}`, target: "settings-resolution" },
@@ -299,9 +302,9 @@ export const SettingsPage = () => {
           </button>
         </div>
         <div className="relative mt-5 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-          <MiniStat label="Appearance" value={`${currentTheme.label} · ${ui.accent}`} icon={<PaletteRoundedIcon />} />
-          <MiniStat label="Profile" value={settings.osuApiKey ? "Connected" : "Not connected"} icon={<PersonRoundedIcon />} accent={settings.osuApiKey ? "text-[#6ee7b7]" : "text-slate-300"} />
-          <MiniStat label="osu! path" value={settings.validPath ? "Ready" : "Needs setup"} icon={<FolderOpenRoundedIcon />} accent={settings.validPath ? "text-[#6ee7b7]" : "text-[#fde68a]"} />
+          <MiniStat label="Appearance" value="Dark mode" icon={<PaletteRoundedIcon />} />
+          <MiniStat label="Profile" value={settings.osuApiKey ? "Connected" : "Not connected"} icon={<PersonRoundedIcon />} accent={settings.osuApiKey ? "text-emerald-300" : "text-slate-300"} />
+          <MiniStat label="osu! path" value={settings.validPath ? "Ready" : "Needs setup"} icon={<FolderOpenRoundedIcon />} accent={settings.validPath ? "text-emerald-300" : "text-[#FF9CC2]"} />
           <MiniStat label="Downloads" value={`${settings.maxConcurrentDownloads} parallel`} icon={<SpeedRoundedIcon />} />
         </div>
         <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-4">
@@ -312,7 +315,7 @@ export const SettingsPage = () => {
               type="button"
               onClick={() => jumpTo(step.target)}
               aria-label={`Go to ${step.title}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-[rgba(244,114,182,0.3)] hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-[rgba(255,61,139,0.3)] hover:text-white"
             >
               {step.title}
               <ChevronRightRoundedIcon className="text-slate-600" fontSize="inherit" />
@@ -327,104 +330,73 @@ export const SettingsPage = () => {
           iconTone="neutral"
           eyebrow="01 / Look and feel"
           title="Appearance"
-          subtitle="Theme, accents, text size, behavior, and window size. Everything is saved locally."
+          subtitle="Display, text size, and behavior. Everything is saved locally."
           right={<span className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] font-semibold text-slate-400">Saved locally</span>}
         />
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
-          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
-            <p className={labelClass}>Theme</p>
-            <p className="mt-1 text-xs text-slate-400">Pick a look — the whole interface updates instantly.</p>
-            {themeGroups.map((group) => (
-              <div key={group.key} className="mt-5 first:mt-0">
-                <h3 className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-2 px-1">
-                  {group.label}
-                </h3>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {group.ids.map((themeId) => {
-                    const theme = themes.find((t) => t.id === themeId);
-                    if (!theme) return null;
-                    const active = ui.uiStyle === theme.id;
-                    const recommended = theme.id === "neon";
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        aria-label={`Theme: ${theme.label}`}
-                        aria-pressed={active}
-                        onClick={() => setUiStyle(theme.id)}
-                        className={`group rounded-2xl border p-2.5 text-left transition ${active ? "border-[rgba(244,114,182,0.5)] bg-[rgba(244,114,182,0.08)]" : "border-white/[0.08] bg-white/[0.02] hover:border-[rgba(244,114,182,0.25)] hover:bg-white/[0.04]"}`}
-                      >
-                        <div className="theme-preview relative h-12 overflow-hidden rounded-xl border border-white/10" style={{ background: theme.preview }}>
-                          <div className="absolute inset-x-0 top-0 h-3.5 border-b border-white/10 bg-black/25" />
-                          <div className="absolute left-2 top-5 h-5 w-10 rounded-md border border-white/15 bg-white/10" />
-                          <div className="absolute left-14 top-5 h-2.5 w-14 rounded bg-white/10" />
-                          <div className="absolute left-14 top-9 h-1.5 w-9 rounded bg-white/[0.07]" />
-                          {active && <span className="absolute right-1.5 top-1.5 rounded-md border border-[rgba(244,114,182,0.35)] bg-[rgba(244,114,182,0.18)] px-1.5 py-0.5 text-[9px] font-bold text-white">Active</span>}
-                          {recommended && !active && <span className="absolute left-1.5 top-1.5 rounded-md border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-bold text-cyan-300">Recommended</span>}
-                        </div>
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-white">{theme.label}</span>
-                          {active && <span className="rounded bg-[rgba(244,114,182,0.2)] px-1.5 py-0.5 text-[9px] font-bold text-white">On</span>}
-                          {recommended && !active && <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-bold text-slate-400">Default</span>}
-                        </div>
-                        <p className="mt-0.5 truncate text-[10px] text-slate-500">{theme.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+        <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+          <p className={labelClass}>Theme</p>
+          <p className="mt-1 text-xs text-slate-400">Choose the app theme. Applies to all pages and tabs.</p>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {themes.map((theme) => {
+              const active = (ui.uiStyle || "navy-pink") === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  aria-label={`Theme: ${theme.label}`}
+                  aria-pressed={active}
+                  onClick={() => setUiStyle(theme.id)}
+                  className={`group rounded-2xl border p-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent-500)/0.55)] ${active ? "border-[rgb(var(--accent-500)/0.55)] bg-[rgb(var(--accent-500)/0.08)] shadow-[0_8px_26px_rgb(var(--accent-500)/0.12)]" : "border-white/[0.08] bg-white/[0.02] hover:-translate-y-0.5 hover:border-[rgb(var(--accent-500)/0.32)] hover:bg-white/[0.04]"}`}
+                >
+                  <div className="flex h-12 overflow-hidden rounded-xl border border-white/10">
+                    {theme.palette.map((swatch, index) => (
+                      <div
+                        key={swatch.name}
+                        aria-hidden="true"
+                        className={`h-full ${index > 0 ? "border-l border-white/20" : ""}`}
+                        style={{ backgroundColor: swatch.color, flex: `${swatch.ratio} 1 0%` }}
+                        title={`${swatch.name} ${swatch.ratio}%`}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-white">{theme.label}</span>
+                    {active ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[rgb(var(--accent-500)/0.3)] bg-[rgb(var(--accent-500)/0.14)] px-2 py-1 text-[10px] font-semibold text-white">
+                        <CheckCircleOutlineRoundedIcon sx={{ fontSize: 13 }} />
+                        Selected
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-medium text-slate-500 transition-colors group-hover:text-slate-300">Select theme</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          <div className="flex flex-col gap-4">
-            <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
-              <p className={labelClass}>Accent Color</p>
-              <p className="mt-1 text-xs text-slate-400">Highlights and active states</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-3">
-                {accents.map(a => {
-                  const active = ui.accent === a.id;
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setAccent(a.id)}
-                      className={`relative rounded-2xl border p-2.5 text-left transition ${active ? "border-[rgba(244,114,182,0.45)] bg-[rgba(244,114,182,0.08)]" : "border-white/[0.08] bg-white/[0.02] hover:border-[rgba(244,114,182,0.25)] hover:bg-white/[0.04]"}`}
-                    >
-                      <div className="relative h-8 overflow-hidden rounded-xl border border-white/10" style={{ background: `linear-gradient(135deg, ${a.color}, ${a.soft})` }}>
-                        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.25),transparent_45%,rgba(0,0,0,.08))]" />
-                      </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: a.color }} />
-                        <span className="truncate text-xs font-semibold text-white">{a.label}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
-              <p className={labelClass}>Text Size</p>
-              <p className="mt-1 text-xs text-slate-400">Scale interface text</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-                {fontScales.map(f => {
-                  const active = ui.fontScale === f.id;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setFontScale(f.id)}
-                      className={largeChipClass(active)}
-                    >
-                      <span className="block text-sm font-semibold">{f.label}</span>
-                      <span className={`mt-1 block text-slate-400 ${f.id === "sm" ? "text-xs" : f.id === "lg" ? "text-base" : "text-sm"}`}>Sample text</span>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="mt-4">
+          <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-4">
+            <p className={labelClass}>Text Size</p>
+            <p className="mt-1 text-xs text-slate-400">Scale interface text</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {fontScales.map(f => {
+                const active = ui.fontScale === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFontScale(f.id)}
+                    className={largeChipClass(active)}
+                  >
+                    <span className="block text-sm font-semibold">{f.label}</span>
+                    <span className={`mt-1 block text-slate-400 ${f.id === "sm" ? "text-xs" : f.id === "lg" ? "text-base" : "text-sm"}`}>Sample text</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -432,9 +404,9 @@ export const SettingsPage = () => {
         <div className="mt-4 rounded-2xl border border-white/[0.08] bg-black/20 p-4">
           <p className={labelClass}>Behavior</p>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <ToggleCard label="Dark Mode" desc="Use dark theme" value={settings.darkMode} onChange={(v) => toggleDarkMode(v)} />
             <ToggleCard label="Compact Mode" desc="Smaller beatmap cards" value={ui.compactMode} onChange={setCompactMode} />
             <ToggleCard label="Animations" desc="UI motion effects" value={ui.animations} onChange={setAnimations} />
+            <ToggleCard label="Mouse Spotlight" desc="Theme glow follows your cursor across pages" value={ui.mouseSpotlight} onChange={setMouseSpotlight} />
             <ToggleCard label="Sharp Corners" desc="Less rounded UI" value={ui.sharpCorners} onChange={setSharpCorners} />
           </div>
         </div>
@@ -447,7 +419,7 @@ export const SettingsPage = () => {
             </div>
             <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-right">
               <div className={labelClass}>Current</div>
-              <div className="mt-0.5 font-mono text-sm font-bold text-[#a5f3fc]">{settings.windowWidth} × {settings.windowHeight}</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#FF9CC2]">{settings.windowWidth} ? {settings.windowHeight}</div>
             </div>
           </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
@@ -460,14 +432,14 @@ export const SettingsPage = () => {
                   aria-pressed={active}
                   onClick={() => void applyResolution(resolution)}
                   disabled={changingResolution !== null}
-                  className={`rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${active ? "border-[rgba(244,114,182,0.45)] bg-[rgba(244,114,182,0.07)]" : "border-white/[0.08] bg-black/20 hover:border-[rgba(244,114,182,0.25)] hover:bg-white/[0.04]"}`}
+                  className={`rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${active ? "border-[rgba(255,61,139,0.45)] bg-[rgba(255,61,139,0.07)]" : "border-white/[0.08] bg-black/20 hover:border-[rgb(var(--accent-500)/0.25)] hover:bg-white/[0.04]"}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold text-white">{resolution.label}</span>
-                    {active && <span className="rounded bg-[rgba(244,114,182,0.2)] px-1.5 py-0.5 text-[9px] font-bold text-white">Active</span>}
+                    {active && <span className="rounded bg-[rgb(var(--accent-500)/0.2)] px-1.5 py-0.5 text-[9px] font-bold text-white">Active</span>}
                   </div>
                   <div className="mt-1 text-[10px] text-slate-500">{resolution.desc}</div>
-                  {changingResolution === resolution.id && <div className="mt-1 text-[10px] font-semibold text-[#f9a8d4]">Applying…</div>}
+                  {changingResolution === resolution.id && <div className="mt-1 text-[10px] font-semibold text-[#FF9CC2]">Applying?</div>}
                 </button>
               );
             })}
@@ -490,13 +462,13 @@ export const SettingsPage = () => {
                 <IconFrame size="sm" tone="neutral"><PersonRoundedIcon /></IconFrame>
                 <h3 className="text-sm font-semibold text-white">osu! Profile</h3>
               </div>
-              <span className={`rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${settings.osuApiKey ? "border-[rgba(110,231,183,0.25)] bg-[rgba(16,185,129,0.08)] text-[#6ee7b7]" : "border-white/10 bg-white/[0.03] text-slate-400"}`}>
+              <span className={`rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${settings.osuApiKey ? "border-[rgba(110,231,183,0.25)] bg-[rgba(16,185,129,0.08)] text-emerald-300" : "border-white/10 bg-white/[0.03] text-slate-400"}`}>
                 {settings.osuApiKey ? "Legacy key saved" : "Key needed"}
               </span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">Add a legacy API key for live pp, level, accuracy, top plays, and recent plays on Home.</p>
                         <details open className="group mt-3 rounded-2xl border border-white/[0.08] bg-black/20">
-              <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 text-xs font-bold text-[#a5f3fc]">
+              <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 text-xs font-bold text-[#FF9CC2]">
                 <IconFrame size="sm" tone="neutral"><LaunchRoundedIcon /></IconFrame>
                 <span>Quick guide — connect your osu! profile</span>
                 <ExpandMoreRoundedIcon className="ml-auto text-slate-500 transition-transform duration-300 group-open:rotate-180" fontSize="small" />
@@ -506,12 +478,12 @@ export const SettingsPage = () => {
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
                     <p className="text-[11px] font-bold text-white">1. Open the official osu! Legacy API page</p>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Click the button below. It opens your osu! account settings page on the Legacy API section.</p>
-                    <p className="mt-1 select-all break-all font-mono text-[10px] text-[#a5f3fc]">https://osu.ppy.sh/home/account/edit#legacy-api</p>
+                    <p className="mt-1 select-all break-all font-mono text-[10px] text-[#FF9CC2]">https://osu.ppy.sh/home/account/edit#legacy-api</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
                     <p className="text-[11px] font-bold text-white">2. Create and copy your Legacy API key</p>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-400">On that osu! page, find <span className="text-slate-200">Legacy API</span>, create a new key (any app name is fine), then copy it. The key is <span className="text-slate-200">40 characters</span> using only <span className="font-mono text-slate-200">0-9</span> and <span className="font-mono text-slate-200">a-f</span>.</p>
-                    <p className="mt-1 text-[10px] text-amber-200/90">Important: use the Legacy API key, not an OAuth client secret/token.</p>
+                    <p className="mt-1 text-[10px] text-pink-200/90">Important: use the Legacy API key, not an OAuth client secret/token.</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
                     <p className="text-[11px] font-bold text-white">3. Paste it into OsuArc</p>
@@ -546,7 +518,7 @@ export const SettingsPage = () => {
                   onChange={(event) => setUsernameDraft(event.target.value)}
                   aria-label="osu! username"
                   placeholder="osu! username"
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none transition focus:border-[rgba(244,114,182,0.45)]"
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none transition focus:border-[rgba(255,61,139,0.45)]"
                 />
               </label>
               <label className="block rounded-2xl border border-white/[0.08] bg-black/20 p-4">
@@ -558,7 +530,7 @@ export const SettingsPage = () => {
                   aria-label="osu! legacy API key"
                   placeholder="Paste your osu! API key"
                   autoComplete="off"
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none transition focus:border-[rgba(244,114,182,0.45)]"
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none transition focus:border-[rgba(255,61,139,0.45)]"
                 />
               </label>
             </div>
@@ -583,7 +555,7 @@ export const SettingsPage = () => {
                 </button>
               )}
               {settings.osuApiKey && !loggingOutProfile && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6ee7b7]">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
                   <CheckCircleOutlineRoundedIcon fontSize="inherit" /> API key saved locally
                 </span>
               )}

@@ -24,12 +24,24 @@ let objectUrl: string | null = null;
 let state: SongPlayerState = { key: null, loading: false, paused: false, currentTime: 0, duration: NaN };
 let repeatKey: string | null = null; // when set, the current song replays on end
 // Persist volume across restarts. Defaults to 100% until the user changes it.
-const STORED_VOLUME_KEY = "osuarc-song-volume";
+const STORED_VOLUME_KEY = "osuarc-song-volume-v2";
+const LEGACY_VOLUME_KEY = "osuarc-song-volume";
 const storedVolume = (() => {
   if (typeof localStorage === "undefined") return 1;
   try {
-    const v = Number(localStorage.getItem(STORED_VOLUME_KEY));
-    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+    const raw = localStorage.getItem(STORED_VOLUME_KEY);
+    if (raw !== null) {
+      const v = Number(raw);
+      return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+    }
+    // Migrate legacy key. Missing legacy key used to parse as 0 (bug) and got saved as 0.
+    const legacy = localStorage.getItem(LEGACY_VOLUME_KEY);
+    if (legacy === null) return 1;
+    const lv = Number(legacy);
+    if (!Number.isFinite(lv)) return 1;
+    // Legacy "0" was commonly caused by the bug; default to 100% instead of forcing mute.
+    if (lv === 0) return 1;
+    return Math.max(0, Math.min(1, lv));
   } catch {
     return 1;
   }

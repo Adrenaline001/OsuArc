@@ -167,8 +167,8 @@ const PpSparkline = ({ points }: { points: PpTrendPoint[] }) => {
   const last = coordinates[coordinates.length - 1];
   return (
     <svg aria-label="PP trend today" role="img" viewBox={`0 0 ${width} ${height}`} className="h-6 w-24">
-      <polyline points={polyline} fill="none" stroke="rgba(103,232,249,.9)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={last[0]} cy={last[1]} r="2" fill="#67e8f9" />
+      <polyline points={polyline} fill="none" stroke="rgb(var(--accent-500) / .9)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="2" fill="rgb(var(--accent-500))" />
     </svg>
   );
 };
@@ -184,7 +184,7 @@ type SidebarItemProps = {
 const SidebarItem = ({ icon: Icon, label, active = false, onClick, badge }: SidebarItemProps) => (
   <button
     onClick={onClick}
-    className={`w-full flex items-center gap-4 px-5 py-4 text-sm font-medium transition-all duration-200 hover:bg-white/10 border-r-2 border-transparent ${active ? "bg-blue-500/10 text-blue-300 border-blue-400/30 shadow-[0_0_20px_rgba(56,189,248,.15)]" : "text-slate-400 hover:text-slate-200"}`}
+    className={`w-full flex items-center gap-4 px-5 py-4 text-sm font-medium transition-all duration-200 hover:bg-white/10 border-r-2 border-transparent ${active ? "bg-blue-500/10 text-blue-300 border-blue-400/30 shadow-[0_0_20px_rgb(var(--accent-500)/.15)]" : "text-slate-400 hover:text-slate-200"}`}
   >
     <Icon className={`shrink-0 ${active ? "text-blue-300" : "text-slate-500"}`} />
     <span>{label}</span>
@@ -515,11 +515,11 @@ export const Home = () => {
   const ppDelta = osuProfile && ppPoints.length > 0 ? Math.round(osuProfile.pp - ppPoints[0].pp) : 0;
 
   const statCards = [
-    { label: "osu! Library", value: ownedMapCount === null ? (ownedMapError ? "Unavailable" : "…") : fmt(ownedMapCount), sub: "Maps in your osu! folder", emoji: "☁️", glow: "rgba(34,211,238,.55)", tint: "from-cyan-300/10 via-transparent to-transparent" },
+    { label: "osu! Library", value: ownedMapCount === null ? (ownedMapError ? "Unavailable" : "…") : fmt(ownedMapCount), sub: "Maps in your osu! folder", emoji: "☁️", glow: "rgb(var(--accent-500) / .55)", tint: "from-[rgb(var(--accent-500)/.1)] via-transparent to-transparent" },
     { label: "Saved Maps", value: savedMapCount === null ? (savedMapError ? "Unavailable" : "…") : fmt(savedMapCount), sub: "Your bookmarks", emoji: "💗", glow: "rgba(244,114,182,.55)", tint: "from-pink-300/10 via-transparent to-transparent" },
-    { label: "Downloaded", value: fmt(downloaded), sub: "Completed beatmaps", emoji: "🗄️", glow: "rgba(168,85,247,.55)", tint: "from-violet-300/10 via-transparent to-transparent" },
-    { label: "In Queue", value: fmt(queuedDownloads), sub: "Waiting or downloading", emoji: "📥", glow: "rgba(59,130,246,.55)", tint: "from-blue-300/10 via-transparent to-transparent" },
-    { label: "osu! API", value: statusLoading ? "Checking…" : online ? "Connected" : "Offline", sub: "Live connection status", emoji: statusLoading ? "📡" : online ? "✅" : "⚠️", glow: online ? "rgba(34,211,238,.55)" : "rgba(148,163,184,.3)", tint: online ? "from-cyan-300/10 via-transparent to-transparent" : "from-slate-300/10 via-transparent to-transparent" },
+    { label: "Downloaded", value: fmt(downloaded), sub: "Completed beatmaps", emoji: "🗄️", glow: "rgb(var(--accent-500) / .55)", tint: "from-[rgb(var(--accent-500)/.1)] via-transparent to-transparent" },
+    { label: "In Queue", value: fmt(queuedDownloads), sub: "Waiting or downloading", emoji: "📥", glow: "rgb(var(--accent-500) / .55)", tint: "from-[rgb(var(--accent-500)/.1)] via-transparent to-transparent" },
+    { label: "osu! API", value: statusLoading ? "Checking…" : online ? "Connected" : "Offline", sub: "Live connection status", emoji: statusLoading ? "📡" : online ? "✅" : "⚠️", glow: online ? "rgb(var(--accent-500) / .55)" : "rgba(148,163,184,.3)", tint: online ? "from-[rgb(var(--accent-500)/.1)] via-transparent to-transparent" : "from-slate-300/10 via-transparent to-transparent" },
   ];
 
   const openMapSearch = (sort: HomeSearchSort, searchText = "") => {
@@ -900,7 +900,7 @@ export const Home = () => {
       ? (map.lastUpdated ? new Date(map.lastUpdated).toLocaleDateString() : "")
       : fmt((type === "popular" ? (map.favouriteCount || map.playCount) : (map.playCount || map.favouriteCount)) || 0);
     return (
-      <button type="button" data-home-map-card data-beatmap-card onClick={() => openBeatmap(map.setId)} className="group relative h-40 rounded-xl overflow-hidden border border-white/5 bg-[#0d1829]/60 transition-all duration-300 hover:border-cyan-400/20 hover:-translate-y-0.5">
+      <button type="button" data-home-map-card data-beatmap-card onClick={() => openBeatmap(map.setId)} className="group relative h-40 rounded-xl overflow-hidden border border-white/5 bg-[#0d1829]/60 transition-all duration-300 hover:border-[#FF3D8B]/25 hover:-translate-y-0.5">
         <img
           src={imgSrc}
           alt={map.title}
@@ -909,9 +909,9 @@ export const Home = () => {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#081020]/90 via-[#081020]/20 to-transparent" />
         {rank !== undefined && (
-          <div className="absolute top-2 left-2 w-5 h-5 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[9px] font-bold text-white shadow-[0_0_10px_rgba(34,211,238,.6)]">#{rank}</div>
+          <div className="absolute top-2 left-2 w-5 h-5 rounded-lg bg-gradient-to-br from-[#FF6FA8] to-[#FF3D8B] flex items-center justify-center text-[9px] font-bold text-white shadow-[0_0_10px_rgb(var(--accent-500)/.6)]">#{rank}</div>
         )}
-        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-sm text-[10px] text-amber-300 font-bold border border-amber-500/30">★ {stars}</div>
+        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-sm text-[10px] text-pink-300 font-bold border border-[#FF3D8B]/30">★ {stars}</div>
         <div className="absolute bottom-0 left-0 right-0 p-2 flex items-end justify-between">
           <div>
             <div className="text-[11px] font-bold text-white truncate">{map.title || "Unknown title"}</div>
@@ -998,7 +998,7 @@ export const Home = () => {
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             {rankLabel ? (
-              <span aria-label={`Rank ${rankLabel}`} className="shrink-0 rounded border border-amber-300/25 bg-amber-300/10 px-1 py-px text-[9px] font-bold text-amber-200">{rankLabel}</span>
+              <span aria-label={`Rank ${rankLabel}`} className="shrink-0 rounded border border-[#FF3D8B]/25 bg-[#FF3D8B]/10 px-1 py-px text-[9px] font-bold text-pink-200">{rankLabel}</span>
             ) : null}
             <span className="min-w-0 block truncate text-xs font-semibold text-slate-100">{mapName}</span>
           </span>
@@ -1014,7 +1014,7 @@ export const Home = () => {
           </span>
         </span>
         <span className="w-[118px] shrink-0 text-right" title={formatPlayDate(score.date)}>
-          <span className={`block truncate text-sm font-bold ${kind === "top" ? "text-cyan-200" : "text-emerald-200"}`}>
+          <span className={`block truncate text-sm font-bold ${kind === "top" ? "text-pink-100" : "text-emerald-200"}`}>
             {kind === "top"
               ? (score.pp !== null ? `${Math.round(score.pp)} pp` : formatRelativePlayTime(score.date))
               : (score.playPp !== null ? `You ${Math.round(score.playPp)} pp` : formatRelativePlayTime(score.date))}
@@ -1133,7 +1133,7 @@ export const Home = () => {
               aria-keyshortcuts="Control+K Meta+K"
               className="group mb-6 flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-left transition-colors hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] sm:w-96"
             >
-            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-blue-500/20 text-cyan-200 ring-1 ring-cyan-300/20">
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#FF3D8B]/20 to-[#0F1B3D]/30 text-pink-100 ring-1 ring-[#FF3D8B]/20">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             </span>
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-400 transition-colors group-hover:text-slate-200">
@@ -1144,8 +1144,8 @@ export const Home = () => {
           </button>
 
           {/* Server pulse: reads metrics already held by StatusProvider (no new request). */}
-          <section aria-label="Server pulse" className="glass-panel relative mb-5 overflow-hidden border-pink-400/20 p-4 bg-gradient-to-r from-white/[0.04] to-transparent sm:p-5">
-            <div className="pointer-events-none absolute -left-16 -top-16 h-40 w-40 rounded-full bg-pink-400/10 blur-3xl" />
+          <section aria-label="Server pulse" className="glass-panel relative mb-5 overflow-hidden border-[#FF3D8B]/20 p-4 bg-gradient-to-r from-white/[0.04] to-transparent sm:p-5">
+            <div className="pointer-events-none absolute -left-16 -top-16 h-40 w-40 rounded-full bg-[#FF3D8B]/10 blur-3xl" />
             <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex min-w-0 items-center gap-3">
                 <IconFrame size="md">
@@ -1180,6 +1180,54 @@ export const Home = () => {
             </div>
           </section>
 
+          {/* What's New */}
+          <section aria-label="What's new" className="glass-panel relative mb-5 overflow-hidden p-4 sm:p-5">
+            <div className="pointer-events-none absolute -right-16 -top-10 h-40 w-40 rounded-full bg-[#FF3D8B]/10 blur-3xl" />
+            <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0">
+                <div className="flex items-center gap-3">
+                  <IconFrame size="md">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 2 9.5 8.5 3 11l6.5 2.5L12 20l2.5-6.5L21 11l-6.5-2.5L12 2Z" />
+                      <path d="M19 15l-.8 2.2L16 18l2.2.8.8 2.2.8-2.2L22 18l-2.2-.8L19 15Z" />
+                    </svg>
+                  </IconFrame>
+                  <div className="min-w-0">
+                    <p className={labelClass}>What's new</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-black tracking-tight text-white">New in OsuArc</h2>
+                      <span className="rounded-md border border-pink-300/30 bg-[#FF3D8B]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-pink-100">v1.3</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">The best recent improvements in OsuArc.</p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {[
+                    { title: "Accurate PP & stars", text: "Farm Finder uses real pp-calc values and in-game-like star ratings." },
+                    { title: "Song previews + mini player", text: "Play the exact difficulty song with seek, volume, and quick controls." },
+                    { title: "Smarter Farm Finder", text: "Find similar maps, hide/unhide maps, and use length + fine-tune filters." },
+                    { title: "New color themes", text: "Pick clean themes like Navy Pink and Gorest Green across the whole app." },
+                  ].map((item) => (
+                    <div key={item.title} className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-3">
+                      <div className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF3D8B] shadow-[0_0_10px_rgba(255,61,139,.8)]" />
+                        <p className="text-[12px] font-semibold text-white">{item.title}</p>
+                        <span className="ml-auto rounded border border-pink-300/20 bg-[#FF3D8B]/10 px-1.5 py-0.5 font-mono text-[8px] font-bold text-pink-200">NEW</span>
+                      </div>
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">{item.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/whats-new")}
+                className={`${glassButtonClass} w-full justify-center lg:w-auto lg:shrink-0`}
+              >
+                See full What's New
+              </button>
+            </div>
+          </section>
           <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.9fr)]">
             {/* Live osu! player profile */}
             <section data-profile-mode={osuMode} className="glass-panel home-profile-panel relative overflow-hidden p-5 sm:p-6">
@@ -1189,7 +1237,7 @@ export const Home = () => {
               <div className="flex min-w-0 items-center gap-3">
                 <div className="relative h-14 w-14 shrink-0">
                   <span aria-hidden="true" className="home-profile-pulse absolute -inset-1 rounded-2xl border border-cyan-300/35" />
-                  <div className="relative h-14 w-14 overflow-hidden rounded-2xl border border-white/10 bg-slate-800/80 shadow-[0_0_24px_rgba(34,211,238,.18)]">
+                  <div className="relative h-14 w-14 overflow-hidden rounded-2xl border border-white/10 bg-slate-800/80 shadow-[0_0_24px_rgb(var(--accent-500)/.18)]">
                     <span aria-hidden="true" className="home-emoji-float absolute inset-0 grid place-items-center text-2xl">🎮</span>
                     {osuProfile?.userId ? (
                       <img
@@ -1234,7 +1282,7 @@ export const Home = () => {
                     title="Choose osu! game mode"
                     value={osuMode}
                     onChange={(event) => setOsuMode(Number(event.target.value))}
-                    className="max-w-[92px] cursor-pointer bg-transparent text-[10px] font-semibold text-cyan-100 outline-none [&>option]:bg-slate-900 [&>option]:text-slate-100"
+                    className="max-w-[92px] cursor-pointer bg-transparent text-[10px] font-semibold text-pink-100 outline-none [&>option]:bg-[#0F1B3D] [&>option]:text-slate-100"
                   >
                     {PROFILE_MODES.map((mode) => (
                       <option key={mode.value} value={mode.value}>{mode.emoji} {mode.label}</option>
@@ -1246,7 +1294,7 @@ export const Home = () => {
                   onClick={() => void loadOsuProfile(true, osuMode)}
                   disabled={profileLoading || profileRefreshing}
                   aria-label="Refresh osu! profile"
-                  className="rounded-lg border border-cyan-300/25 bg-cyan-400/[0.08] px-3 py-1.5 text-[10px] font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-lg border border-[#FF3D8B]/25 bg-[#FF3D8B]/[0.08] px-3 py-1.5 text-[10px] font-semibold text-pink-100 transition-colors hover:bg-[#FF3D8B]/20 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {profileRefreshing ? (
                     <><span aria-hidden="true" className="home-profile-spin inline-block">↻</span> Refreshing…</>
@@ -1256,7 +1304,7 @@ export const Home = () => {
                   type="button"
                   onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                   aria-label="Open osu! profile settings"
-                  className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-semibold text-slate-300 transition-colors hover:border-cyan-300/30 hover:text-cyan-100"
+                  className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-semibold text-slate-300 transition-colors hover:border-[#FF3D8B]/30 hover:text-pink-100"
                 >
                   Settings
                 </button>
@@ -1280,13 +1328,13 @@ export const Home = () => {
                   <span aria-hidden="true" className="home-profile-spin mr-2 inline-block">↻</span>Loading profile…
                 </div>
               ) : profileError || !osuProfile ? (
-                <div className="home-profile-enter rounded-xl border border-amber-300/20 bg-amber-400/[0.05] p-4">
+                <div className="home-profile-enter rounded-xl border border-[#FF3D8B]/20 bg-[#FF3D8B]/[0.05] p-4">
                   <div className="flex gap-2">
                     <span aria-hidden="true" className="home-emoji-float shrink-0 text-base">🔑</span>
-                    <p className="text-xs font-semibold text-amber-100">{profileError || "No profile loaded"}</p>
+                    <p className="text-xs font-semibold text-pink-100">{profileError || "No profile loaded"}</p>
                   </div>
                   <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
-                    Profile edit: <span className="select-all break-all font-mono text-cyan-200">https://osu.ppy.sh/home/account/edit#legacy-api</span>
+                    Profile edit: <span className="select-all break-all font-mono text-pink-100">https://osu.ppy.sh/home/account/edit#legacy-api</span>
                   </p>
                   <p className="mt-1 text-[10px] text-slate-500">
                     Generate a legacy API key there, paste it into Settings, then click Refresh.
@@ -1304,7 +1352,7 @@ export const Home = () => {
                       type="button"
                       onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                       aria-label="Add osu! API key"
-                      className="rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5 text-[10px] font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/20"
+                      className="rounded-lg border border-cyan-300/25 bg-[#FF3D8B]/10 px-3 py-1.5 text-[10px] font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/20"
                     >
                       Add API key →
                     </button>
@@ -1322,7 +1370,7 @@ export const Home = () => {
                 <>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                     {[
-                      { label: "PP", value: Math.round(osuProfile.pp).toLocaleString(), accent: "text-cyan-200", emoji: "⚡" },
+                      { label: "PP", value: Math.round(osuProfile.pp).toLocaleString(), accent: "text-pink-100", emoji: "⚡" },
                       { label: "Global rank", value: osuProfile.globalRank ? `#${fmt(osuProfile.globalRank)}` : "—", accent: "text-white", emoji: "🌍" },
                       { label: "Accuracy", value: `${osuProfile.accuracy.toFixed(2)}%`, accent: "text-white", emoji: "🎯" },
                       { label: "Level", value: fmt(Math.round(osuProfile.level)), accent: "text-white", emoji: "⭐" },
@@ -1355,10 +1403,10 @@ export const Home = () => {
 
             {/* Next Play Picker */}
             <section data-next-play-panel className="glass-panel relative flex h-full flex-col overflow-hidden p-5 sm:p-6">
-              <div className="pointer-events-none absolute -left-12 -top-12 h-40 w-40 rounded-full bg-amber-300/[0.08] blur-3xl" />
+              <div className="pointer-events-none absolute -left-12 -top-12 h-40 w-40 rounded-full bg-[#FF3D8B]/[0.08] blur-3xl" />
               <div className="relative flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-amber-300/10 text-base">🎯</span>
+                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-[#FF3D8B]/10 text-base">🎯</span>
                   <div>
                     <h3 className="text-sm font-bold text-white">Next Play Picker</h3>
                     <p className="text-[10px] text-slate-500">Five random {pickMod} picks near {targetLabel}</p>
@@ -1371,7 +1419,7 @@ export const Home = () => {
                     disabled={pickerLoading || !legacyKeyReady}
                     aria-label="Generate new map picks"
                     title={legacyKeyReady ? `Generate five random ${pickMod} picks near ${targetLabel}` : "Add your osu! legacy API key in Settings first"}
-                    className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-[11px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-lg border border-[#FF3D8B]/25 bg-[#FF3D8B]/10 px-3 py-2 text-[11px] font-bold text-pink-100 transition-colors hover:bg-[#FF3D8B]/20 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {pickerLoading ? "…" : "🎲 New picks"}
                   </button>
@@ -1380,7 +1428,7 @@ export const Home = () => {
                     onClick={() => navigate("/farm")}
                     aria-label="Open full Farm Finder"
                     title="Open the full Farm Finder"
-                    className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-bold text-slate-300 transition-colors hover:border-amber-300/30 hover:text-amber-100"
+                    className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#FF3D8B]/30 hover:text-pink-100"
                   >
                     🌾
                   </button>
@@ -1403,8 +1451,8 @@ export const Home = () => {
                       setPickerError("");
                     }}
                     className={`rounded-md border px-2 py-1 font-mono text-[10px] font-bold transition-colors ${mod === pickMod
-                      ? "border-amber-300/45 bg-amber-300/15 text-amber-100"
-                      : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-amber-300/25 hover:text-amber-100"}`}
+                      ? "border-[#FF3D8B]/45 bg-[#FF3D8B]/15 text-pink-100"
+                      : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-[#FF3D8B]/25 hover:text-pink-100"}`}
                   >
                     {mod}
                   </button>
@@ -1428,7 +1476,7 @@ export const Home = () => {
                   aria-label="Target PP for picks"
                   title="Leave blank to follow the PP of your best plays"
                   placeholder="Auto"
-                  className="w-16 rounded-md border border-white/10 bg-black/25 px-1.5 py-1 text-center font-mono text-[10px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-300/40"
+                  className="w-16 rounded-md border border-white/10 bg-black/25 px-1.5 py-1 text-center font-mono text-[10px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#FF3D8B]/40"
                 />
                 <span className="text-[9px] text-slate-500">pp</span>
                 <button
@@ -1442,8 +1490,8 @@ export const Home = () => {
                   aria-label="Use automatic target PP from best plays"
                   title="Use automatic target PP from best plays"
                   className={`rounded-md border px-2 py-1 text-[9px] font-bold transition-colors ${manualTargetPp === null
-                    ? "border-amber-300/45 bg-amber-300/15 text-amber-100"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-amber-300/25 hover:text-amber-100"}`}
+                    ? "border-[#FF3D8B]/45 bg-[#FF3D8B]/15 text-pink-100"
+                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-[#FF3D8B]/25 hover:text-pink-100"}`}
                 >
                   Auto
                 </button>
@@ -1454,8 +1502,8 @@ export const Home = () => {
               )}
 
               {!legacyKeyReady && (
-                <div className="relative mt-3 rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2.5">
-                  <p className="text-[11px] font-bold text-amber-100">Legacy API key required</p>
+                <div className="relative mt-3 rounded-xl border border-[#FF3D8B]/25 bg-[#FF3D8B]/[0.06] px-3 py-2.5">
+                  <p className="text-[11px] font-bold text-pink-100">Legacy API key required</p>
                   <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
                     Sign in with your 40-character legacy API key in Settings to get random picks based on your profile PP.
                   </p>
@@ -1464,7 +1512,7 @@ export const Home = () => {
                     onClick={() => navigate("/settings#settings-profile", { state: { scrollTo: "settings-profile", t: Date.now() } })}
                     aria-label="Open Settings to add your legacy API key"
                     title="Open Settings to add your legacy API key"
-                    className="mt-2 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20"
+                    className="mt-2 rounded-lg border border-[#FF3D8B]/30 bg-[#FF3D8B]/10 px-2.5 py-1.5 text-[10px] font-bold text-pink-100 transition-colors hover:bg-[#FF3D8B]/20"
                   >
                     Open Settings
                   </button>
@@ -1473,7 +1521,7 @@ export const Home = () => {
 
               {playPicks.length === 0 && !pickerLoading ? (
                 <div className="relative mt-4 flex min-h-[220px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/[0.06] bg-white/[0.02] px-5 text-center">
-                  <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-xl bg-amber-300/10 text-xl">🎲</span>
+                  <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-xl bg-[#FF3D8B]/10 text-xl">🎲</span>
                   <p className="mt-3 text-sm font-bold text-white">No picks yet</p>
                   <p className="mt-1 max-w-[280px] text-[10px] leading-relaxed text-slate-500">
                     The big map library stays asleep until you ask. Picks are random near your best-play PP, or any Target PP you set, using the selected mods with no owned/missing balancing.
@@ -1484,7 +1532,7 @@ export const Home = () => {
                     disabled={!legacyKeyReady}
                     aria-label="Generate picks"
                     title={legacyKeyReady ? `Build five random ${pickMod} picks near ${targetLabel}` : "Add your osu! legacy API key in Settings first"}
-                    className="mt-4 rounded-lg border border-amber-300/30 bg-amber-300/15 px-4 py-2 text-[11px] font-bold text-amber-100 transition-colors hover:bg-amber-300/25"
+                    className="mt-4 rounded-lg border border-[#FF3D8B]/30 bg-[#FF3D8B]/15 px-4 py-2 text-[11px] font-bold text-pink-100 transition-colors hover:bg-[#FF3D8B]/25"
                   >
                     🎲 Generate picks
                   </button>
@@ -1509,7 +1557,7 @@ export const Home = () => {
                         className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3"
                       >
                         <div className="flex items-start gap-2">
-                          <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-amber-300/10 font-mono text-[12px] font-bold text-amber-200">{index + 1}</span>
+                          <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#FF3D8B]/10 font-mono text-[12px] font-bold text-pink-200">{index + 1}</span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[13px] font-bold text-white" title={`${item.set.artist} - ${item.set.title}`}>
                               {item.set.artist} - {item.set.title}
@@ -1522,7 +1570,7 @@ export const Home = () => {
                         </div>
 
                         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-slate-300">
-                          <span className="font-bold text-amber-200">★ {stats.stars}</span>
+                          <span className="font-bold text-pink-200">★ {stats.stars}</span>
                           <span className="font-bold text-emerald-200">{Math.round(item.pp)} pp</span>
                           <span>AR {stats.ar}</span>
                           <span>{Math.round(stats.bpm)} BPM</span>
@@ -1537,7 +1585,7 @@ export const Home = () => {
                             onClick={() => void (owned ? playOwnedPick(item) : downloadAndPlayPick(item))}
                             aria-label={owned ? `Play ${item.set.title}` : `Download and play ${item.set.title}`}
                             title={owned ? "Open this exact difficulty in osu!" : "Download the map, then open this exact difficulty in osu!"}
-                            className="shrink-0 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="shrink-0 rounded-lg border border-[#FF3D8B]/30 bg-[#FF3D8B]/10 px-2.5 py-1.5 text-[11px] font-bold text-pink-100 transition-colors hover:bg-[#FF3D8B]/20 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {opening ? "Opening…" : queued ? "Downloading…" : owned ? "Play" : "Download & play"}
                           </button>
@@ -1582,13 +1630,13 @@ export const Home = () => {
             <section className="glass-panel relative flex h-full flex-col overflow-hidden p-5 sm:p-6">
               <div className="relative flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-cyan-400/10 text-base">📥</span>
+                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-[#FF3D8B]/10 text-base">📥</span>
                   <div>
                     <h3 className="text-sm font-bold text-white">Download Activity</h3>
                     <p className="text-[10px] text-slate-500">Your latest map batches</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => navigate("/downloads")} className="shrink-0 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.06] px-3 py-1.5 text-[10px] font-semibold text-cyan-200 transition-colors hover:border-cyan-300/40 hover:bg-cyan-300/10">
+                <button type="button" onClick={() => navigate("/downloads")} className="shrink-0 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.06] px-3 py-1.5 text-[10px] font-semibold text-pink-100 transition-colors hover:border-cyan-300/40 hover:bg-cyan-300/10">
                   Open Downloads →
                 </button>
               </div>
@@ -1611,7 +1659,7 @@ export const Home = () => {
               <div className="relative mt-3 rounded-xl border border-white/5 bg-[#081020]/55 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,.9)]" />
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgb(var(--accent-500)/.9)]" />
                     <span className="text-[10px] font-semibold text-slate-200">Live speed</span>
                   </div>
                   <div className="flex items-center gap-3 text-[9px] text-slate-400">
@@ -1622,12 +1670,12 @@ export const Home = () => {
                 <svg aria-label="Live download speed graph" role="img" viewBox="0 0 200 44" preserveAspectRatio="none" className="mt-1.5 h-12 w-full">
                   <defs>
                     <linearGradient id="home-speed-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.35" />
-                      <stop offset="100%" stopColor="#22d3ee" stopOpacity="0" />
+                      <stop offset="0%" stopColor="rgb(var(--accent-500))" stopOpacity="0.35" />
+                      <stop offset="100%" stopColor="rgb(var(--accent-500))" stopOpacity="0" />
                     </linearGradient>
                   </defs>
                   <path d={`M ${speedChart.area.split(" ").join(" L ")} Z`} fill="url(#home-speed-fill)" />
-                  <polyline points={speedChart.line} fill="none" stroke="#22d3ee" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+                  <polyline points={speedChart.line} fill="none" stroke="rgb(var(--accent-500))" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
                 </svg>
                 <div className="flex justify-between text-[8px] text-slate-500">
                   <span>48s ago</span>
@@ -1673,8 +1721,8 @@ export const Home = () => {
                       : download.all > 0 ? Math.min(100, (download.completed / download.all) * 100) : 0;
                     const hasFailures = download.failed > 0;
                     const status = hasFailures ? `${download.failed} failed` : finished ? "Complete" : download.paused ? "Paused" : download.speed > 0 ? "Downloading" : "Queued";
-                    const statusColor = hasFailures ? "text-rose-300" : finished ? "text-emerald-300" : download.paused ? "text-amber-300" : "text-cyan-300";
-                    const progressColor = hasFailures ? "from-rose-400 to-orange-400" : finished ? "from-emerald-400 to-teal-400" : download.paused ? "from-amber-400 to-orange-400" : "from-cyan-400 to-blue-500";
+                    const statusColor = hasFailures ? "text-rose-300" : finished ? "text-emerald-300" : download.paused ? "text-pink-300" : "text-cyan-300";
+                    const progressColor = hasFailures ? "from-[#FF6FA8] to-[#FF3D8B]" : finished ? "from-emerald-400 to-teal-400" : download.paused ? "from-[#FF6FA8] to-[#FF3D8B]" : "from-[#FF6FA8] to-[#FF3D8B]";
                     return (
                       <div key={download.id} className="rounded-xl border border-white/[0.07] bg-[#081020]/55 px-3 py-2.5">
                         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1693,7 +1741,7 @@ export const Home = () => {
                             type="button"
                             onClick={() => void retryFailedDownload(download.id)}
                             disabled={retryingDownloadId === download.id}
-                            className="mt-2 text-[9px] font-semibold text-amber-300 transition-colors hover:text-amber-100 disabled:opacity-50"
+                            className="mt-2 text-[9px] font-semibold text-pink-300 transition-colors hover:text-pink-100 disabled:opacity-50"
                           >
                             {retryingDownloadId === download.id ? "Retrying…" : `↻ Retry ${download.failed} failed ${download.failed === 1 ? "map" : "maps"}`}
                           </button>
@@ -1702,7 +1750,7 @@ export const Home = () => {
                     );
                   })}
                   {downloads.length > 3 && (
-                    <button type="button" onClick={() => navigate("/downloads")} className="w-full pt-0.5 text-center text-[10px] font-medium text-slate-400 transition-colors hover:text-cyan-200">
+                    <button type="button" onClick={() => navigate("/downloads")} className="w-full pt-0.5 text-center text-[10px] font-medium text-slate-400 transition-colors hover:text-pink-100">
                       View all {downloads.length} batches →
                     </button>
                   )}
@@ -1728,7 +1776,7 @@ export const Home = () => {
                 title="Popular Maps"
                 subtitle="Popular beatmaps loved by the community."
                 emoji="🛡️"
-                gradient="from-red-400 to-orange-500"
+                gradient="from-[#FF6FA8] to-[#FF3D8B]"
                 onViewAll={() => openMapSearch("favourites")}
               />
               <div data-home-map-grid className="grid grid-cols-3 gap-3">
@@ -1755,12 +1803,12 @@ export const Home = () => {
             </section>
 
             {/* New Maps */}
-            <section className="glass-panel p-5 transition-all duration-300 hover:border-amber-400/25">
+            <section className="glass-panel p-5 transition-all duration-300 hover:border-[#FF3D8B]/25">
               <SectionHeader
                 title="New Maps"
                 subtitle="Recently added beatmaps."
                 emoji="✨"
-                gradient="from-amber-400 to-orange-500"
+                gradient="from-[#FF6FA8] to-[#FF3D8B]"
                 onViewAll={() => openMapSearch("updated")}
               />
               <div data-home-map-grid className="grid grid-cols-3 gap-3">
@@ -1821,14 +1869,14 @@ export const Home = () => {
                         type="button"
                         onMouseEnter={() => setPaletteIndex(index)}
                         onClick={() => runPaletteCommand(command)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${index === safePaletteIndex ? "bg-cyan-400/15 text-white" : "text-slate-300 hover:bg-white/5"}`}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${index === safePaletteIndex ? "bg-[#FF3D8B]/15 text-white" : "text-slate-300 hover:bg-white/5"}`}
                       >
                         <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-base">{command.emoji}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-xs font-semibold">{command.label}</span>
                           <span className="block truncate text-[10px] text-slate-500">{command.description}</span>
                         </span>
-                        {index === safePaletteIndex && <span aria-hidden="true" className="shrink-0 text-xs text-cyan-300">↵</span>}
+                        {index === safePaletteIndex && <span aria-hidden="true" className="shrink-0 text-xs text-[#FF9CC2]">↵</span>}
                       </button>
                     </div>
                   ))}

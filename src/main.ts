@@ -50,7 +50,9 @@ const createWindow = (): void => {
     minWidth: 1280,
     title: "OsuArc",
     titleBarStyle: "hidden",
-    icon: path.join(__dirname, "..", "render", "assets", "osuarc.ico"),
+    icon: app.isPackaged
+      ? path.join(process.resourcesPath, "osuarc.ico")
+      : path.join(__dirname, "..", "render", "assets", "osuarc.ico"),
     backgroundColor: "#070c14",
     webPreferences: {
       contextIsolation: true,

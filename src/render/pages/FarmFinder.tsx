@@ -38,11 +38,12 @@ const EXTRA_CARD_MODS = [
 
 const ALL_CARD_MODS = [...LOCKED_CARD_MODS, ...EXTRA_CARD_MODS];
 
-type Ranges = Record<"Ar" | "Bpm" | "Stars", { min: string; max: string }>;
+type Ranges = Record<"Ar" | "Bpm" | "Stars" | "Length", { min: string; max: string }>;
 const EMPTY_RANGES: Ranges = {
   Ar: { min: "", max: "" },
   Bpm: { min: "", max: "" },
   Stars: { min: "", max: "" },
+  Length: { min: "", max: "" },
 };
 
 const numberOrNull = (value: string): number | null => {
@@ -60,15 +61,15 @@ const coverUrl = (setId: number) => `https://b.ppy.sh/thumb/${setId}l.jpg`;
 
 const starClass = (stars: number) => {
   if (stars >= 7) return "border-purple-300/45 bg-purple-400/15 text-purple-200";
-  if (stars >= 6) return "border-rose-300/40 bg-rose-400/10 text-rose-200";
-  if (stars >= 5) return "border-orange-300/40 bg-orange-400/10 text-orange-200";
-  if (stars >= 4) return "border-amber-300/40 bg-amber-400/10 text-amber-200";
+  if (stars >= 6) return "border-[rgb(var(--accent-500)/0.4)] bg-[rgb(var(--accent-500)/0.1)] text-[rgb(var(--accent-soft))]";
+  if (stars >= 5) return "border-[rgb(var(--accent-500))]/40 bg-[rgb(var(--accent-500))]/10 text-pink-200";
+  if (stars >= 4) return "border-[rgb(var(--accent-500))]/40 bg-[rgb(var(--accent-500))]/10 text-pink-200";
   return "border-sky-300/35 bg-sky-400/10 text-sky-200";
 };
 
 const chipStyle = (active: boolean) =>
   active
-    ? "border-amber-300/50 bg-gradient-to-b from-amber-300/20 to-amber-500/10 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,.18)]"
+    ? "border-[rgb(var(--accent-500))]/50 bg-gradient-to-b from-[rgb(var(--accent-500))]/20 to-[rgb(var(--accent-500))]/10 text-pink-100 shadow-[0_0_14px_rgb(var(--accent-500)/.18)]"
     : "border-white/10 bg-white/[0.025] text-slate-400 hover:border-white/25 hover:bg-white/[0.05] hover:text-white";
 
 const sectionClass =
@@ -77,7 +78,7 @@ const sectionClass =
 const labelClass = "mb-2 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500";
 
 const inputClass =
-  "!h-10 !rounded-xl !border-white/10 !bg-black/25 !px-3 !py-0 !font-mono !text-[13px] !font-semibold !text-amber-100 placeholder:!text-slate-600 focus:!border-amber-300/40 focus:!ring-2 focus:!ring-amber-300/10";
+  "!h-10 !rounded-xl !border-white/10 !bg-black/25 !px-3 !py-0 !font-mono !text-[13px] !font-semibold !text-pink-100 placeholder:!text-slate-600 focus:!border-[rgb(var(--accent-500))]/40 focus:!ring-2 focus:!ring-[rgb(var(--accent-500))]/10";
 
 const softButtonClass =
   "rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[10px] font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white";
@@ -85,10 +86,10 @@ const softButtonClass =
 // Shared surface for the three controls in the results header so the sort,
 // shuffle, and card-mod buttons read as one matched row.
 const farmHeaderControlClass =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-4 font-mono text-[12px] font-bold text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] transition hover:border-amber-300/40 hover:bg-amber-300/[0.06] hover:text-white focus-within:border-amber-300/45 focus-within:ring-2 focus-within:ring-amber-300/10";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-4 font-mono text-[12px] font-bold text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,.05)] transition hover:border-[rgb(var(--accent-500))]/40 hover:bg-[rgb(var(--accent-500))]/[0.06] hover:text-white focus-within:border-[rgb(var(--accent-500))]/45 focus-within:ring-2 focus-within:ring-[rgb(var(--accent-500))]/10";
 
 const cardClass =
-  "group relative flex min-h-[410px] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0e0e18]/95 shadow-[0_14px_44px_rgba(0,0,0,.45)] ring-1 ring-inset ring-white/[0.035] transition duration-300 hover:-translate-y-1 hover:border-amber-300/40 hover:shadow-[0_22px_60px_rgba(251,191,36,.14)]";
+  "group relative flex min-h-[410px] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0e0e18]/95 shadow-[0_14px_44px_rgba(0,0,0,.45)] ring-1 ring-inset ring-white/[0.035] transition duration-300 hover:-translate-y-1 hover:border-[rgb(var(--accent-500))]/40 hover:shadow-[0_22px_60px_rgb(var(--accent-500)/.14)]";
 
 const FarmVideoChoice: React.FC<{ setId: number; hasVideo: boolean }> = ({ setId, hasVideo }) => {
   const [mode, setMode] = useVideoMode(setId);
@@ -135,7 +136,7 @@ const FarmSongButton: React.FC<{ item: FarmRecommendation }> = ({ item }) => {
       disabled={buffering}
       aria-label={playing ? `Stop the song for ${item.difficulty.version}` : `Play the song for ${item.difficulty.version}`}
       title={buffering ? "Loading this difficulty's song." : playing ? "Stop this difficulty's song" : `Play the song used by ${item.difficulty.version}`}
-      className={`absolute bottom-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border text-[13px] shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all active:scale-95 ${playing ? "border-[rgba(244,114,182,0.75)] bg-[rgba(244,114,182,0.85)] text-white shadow-[0_0_18px_rgba(244,114,182,.45)]" : "border-white/20 bg-black/55 text-white hover:border-[rgba(244,114,182,0.6)] hover:bg-[rgba(244,114,182,0.18)]"} disabled:cursor-wait`}
+      className={`absolute bottom-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border text-[13px] shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all active:scale-95 ${playing ? "border-[rgb(var(--accent-500)/0.75)] bg-[rgb(var(--accent-500)/0.85)] text-white shadow-[0_0_18px_rgb(var(--accent-500)/.45)]" : "border-white/20 bg-black/55 text-white hover:border-[rgb(var(--accent-500)/0.6)] hover:bg-[rgb(var(--accent-500)/0.18)]"} disabled:cursor-wait`}
     >
       {buffering ? (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin">
@@ -162,7 +163,10 @@ export const FarmFinder = () => {
   const [farmSort, setFarmSort] = useStickyState<FarmSort>("random", "home-search-farm-sort-v2");
   const [mapSource, setMapSource] = useStickyState<FarmMapSource>("all", "home-search-farm-map-source");
   const [showAdvanced, setShowAdvanced] = useStickyState<boolean>(false, "home-search-farm-advanced");
-  const [ranges, setRanges] = useStickyState<Ranges>(EMPTY_RANGES, "home-search-farm-ranges-v1");
+  const [ranges, setRanges] = useStickyState<Ranges>(EMPTY_RANGES, "home-search-farm-ranges-v2");
+  const [hiddenSetIds, setHiddenSetIds] = useStickyState<number[]>([], "home-search-farm-hidden-v1");
+  const [showHidden, setShowHidden] = useStickyState<boolean>(false, "home-search-farm-show-hidden-v1");
+  const [hiddenManagerOpen, setHiddenManagerOpen] = useState(() => hiddenSetIds.length > 0);
   const [extraMods, setExtraMods] = useStickyState<string[]>([], "home-search-farm-extra-mods");
   const { modeForSet } = useVideoModes();
 
@@ -289,25 +293,43 @@ export const FarmFinder = () => {
     return { all: recommendations.length, owned, missing: recommendations.length - owned };
   }, [recommendations, ownedIds]);
 
+  const hiddenSetIdSet = useMemo(() => new Set(hiddenSetIds), [hiddenSetIds]);
+  const hiddenItemBySetId = useMemo(() => {
+    const items = new Map<number, FarmRecommendation>();
+    for (const item of recommendations) {
+      if (hiddenSetIdSet.has(item.set.setId) && !items.has(item.set.setId)) {
+        items.set(item.set.setId, item);
+      }
+    }
+    return items;
+  }, [recommendations, hiddenSetIdSet]);
+  const hiddenCount = hiddenSetIdSet.size;
+
   const visibleRecommendations = useMemo(() => {
     let out = recommendations;
     if (mapSource === "owned") out = out.filter((item) => ownedIds.has(item.set.setId));
     if (mapSource === "missing") out = out.filter((item) => !ownedIds.has(item.set.setId));
+    if (!showHidden) out = out.filter((item) => !hiddenSetIdSet.has(item.set.setId));
     // When matching PP range at selected accuracy, prefer exact pp-calc values when available.
-    // The index-based filter uses a conservative estimate; this removes maps that still fall below min.
+    // The index-based filter uses a conservative tolerance to avoid false negatives.
     if (farmPpUsesAccuracy && farmAccuracy !== 100) {
-      const min = farmPp === "" ? undefined : Math.max(0, Number(farmPp));
-      const max = farmPpMax === "" ? undefined : Math.max(0, Number(farmPpMax));
-      out = out.filter((item) => {
-        const exact = accuracyPp[`${item.difficulty.id}:${safeFarmMod}:${farmAccuracy}`];
-        if (typeof exact !== "number") return true; // keep until exact value is known
-        if (min !== undefined && exact < min) return false;
-        if (max !== undefined && exact > max) return false;
-        return true;
-      });
+      const min = farmPp === "" ? null : Number(farmPp);
+      const max = farmPpMax === "" ? null : Number(farmPpMax);
+      const minOk = min === null || Number.isFinite(min);
+      const maxOk = max === null || Number.isFinite(max);
+      if (minOk && maxOk) {
+        out = out.filter((item) => {
+          const key = `${item.difficulty.id}:${safeFarmMod}:${farmAccuracy}`;
+          const exact = accuracyPp[key];
+          if (!Number.isFinite(exact)) return true;
+          if (min !== null && exact < min) return false;
+          if (max !== null && exact > max) return false;
+          return true;
+        });
+      }
     }
     return out;
-  }, [recommendations, mapSource, ownedIds, farmPpUsesAccuracy, farmAccuracy, farmPp, farmPpMax, accuracyPp, safeFarmMod]);
+  }, [recommendations, mapSource, ownedIds, showHidden, hiddenSetIdSet, farmPpUsesAccuracy, farmAccuracy, farmPp, farmPpMax, accuracyPp, safeFarmMod, farmMod]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRecommendations.length / PAGE_SIZE));
   const pageItems = useMemo(
@@ -575,7 +597,7 @@ export const FarmFinder = () => {
               type="button"
               onClick={() => setExtraMods([])}
               data-testid="card-mods-clear"
-              className="font-mono text-[9px] font-semibold text-slate-500 transition-colors hover:text-rose-300"
+              className="font-mono text-[9px] font-semibold text-slate-500 transition-colors hover:text-[rgb(var(--accent-soft))]"
             >
               Clear
             </button>
@@ -612,16 +634,16 @@ export const FarmFinder = () => {
 
   return (
     <div className="space-y-5">
-      <header className="relative overflow-hidden rounded-3xl border border-amber-300/15 bg-[radial-gradient(circle_at_top_left,rgba(251,191,36,.15),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(168,85,247,.14),transparent_45%)] px-6 py-6 shadow-[0_18px_60px_rgba(0,0,0,.3)]">
-        <div className="absolute -right-12 -top-20 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
+      <header className="relative overflow-hidden rounded-3xl border border-[rgb(var(--accent-500))]/20 bg-[radial-gradient(circle_at_top_left,rgb(var(--accent-500)/.15),transparent_42%),radial-gradient(circle_at_bottom_right,rgb(var(--accent-500)/.10),transparent_45%)] px-6 py-6 shadow-[0_18px_60px_rgba(0,0,0,.3)]">
+        <div className="absolute -right-12 -top-20 h-56 w-56 rounded-full bg-[rgb(var(--accent-500))]/10 blur-3xl" />
         <div className="absolute -bottom-24 left-1/4 h-52 w-52 rounded-full bg-purple-400/10 blur-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,.8)]" />
-              <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-amber-200/70">Random farm · pick a type and go</p>
+              <span className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--accent-500))] shadow-[0_0_10px_rgb(var(--accent-500)/.8)]" />
+              <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-pink-200/70">Random farm · pick a type and go</p>
             </div>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-white drop-shadow-[0_0_18px_rgba(251,191,36,.18)]">🌾 Farm Finder</h1>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-white drop-shadow-[0_0_18px_rgb(var(--accent-500)/.18)]">🌾 Farm Finder</h1>
             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-400">
               Choose the type you feel like playing and get a fresh random batch from the farm index — including maps you don&apos;t own yet.
             </p>            {isLazer && (
@@ -631,9 +653,9 @@ export const FarmFinder = () => {
             )}
           </div>
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
-            <div className="rounded-2xl border border-amber-200/15 bg-black/30 px-4 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur">
+            <div className="rounded-2xl border border-[rgb(var(--accent-500))]/15 bg-black/30 px-4 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,.05)] backdrop-blur">
               <p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Farm index</p>
-              <p className="font-mono text-lg font-black text-amber-100">
+              <p className="font-mono text-lg font-black text-pink-100">
                 {farmIndexReady
                   ? (getFarmIndex()?.count.toLocaleString() ?? "0")
                   : farmIndexError ? "—" : "Loading"} maps
@@ -662,7 +684,7 @@ export const FarmFinder = () => {
 
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
+            <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-[rgb(var(--accent-500))]/30 focus-within:bg-[rgb(var(--accent-500))]/[0.04]">
               <span className={labelClass}>PP MIN</span>
               <div className="flex items-end gap-2">
                 <input
@@ -685,7 +707,7 @@ export const FarmFinder = () => {
                 )}
               </div>
             </label>
-            <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
+            <label className="block rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-[rgb(var(--accent-500))]/30 focus-within:bg-[rgb(var(--accent-500))]/[0.04]">
               <span className={labelClass}>PP MAX</span>
               <div className="flex items-end gap-2">
                 <input
@@ -708,7 +730,7 @@ export const FarmFinder = () => {
                 )}
               </div>
             </label>
-            <div className="rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-amber-300/30 focus-within:bg-amber-300/[0.04]">
+            <div className="rounded-2xl border border-white/5 bg-black/20 p-3 transition focus-within:border-[rgb(var(--accent-500))]/30 focus-within:bg-[rgb(var(--accent-500))]/[0.04]">
               <label className="block">
                 <span className={labelClass}>ACCURACY % (PP)</span>
                 <input
@@ -730,8 +752,8 @@ export const FarmFinder = () => {
                     onChange={(e) => setFarmPpUsesAccuracy(e.target.checked)}
                     className="peer sr-only"
                   />
-                  <span className="h-[18px] w-[18px] rounded-[6px] border border-white/15 bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,.06)] transition-all duration-150 peer-checked:border-amber-300/70 peer-checked:bg-amber-300/20 peer-checked:shadow-[0_0_0_3px_rgba(251,191,36,.08)] peer-focus-visible:ring-2 peer-focus-visible:ring-amber-300/40 peer-focus-visible:ring-offset-0 group-hover:border-amber-300/40" />
-                  <svg viewBox="0 0 12 12" className="pointer-events-none absolute h-2.5 w-2.5 text-amber-200 opacity-0 scale-75 transition-all duration-150 peer-checked:opacity-100 peer-checked:scale-100" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <span className="h-[18px] w-[18px] rounded-[6px] border border-white/15 bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,.06)] transition-all duration-150 peer-checked:border-[rgb(var(--accent-500))]/60 peer-checked:bg-[rgb(var(--accent-500))]/20 peer-checked:shadow-[0_0_0_3px_rgb(var(--accent-500)/.08)] peer-focus-visible:ring-2 peer-focus-visible:ring-[rgb(var(--accent-500))]/40 peer-focus-visible:ring-offset-0 group-hover:border-[rgb(var(--accent-500))]/40" />
+                  <svg viewBox="0 0 12 12" className="pointer-events-none absolute h-2.5 w-2.5 text-pink-200 opacity-0 scale-75 transition-all duration-150 peer-checked:opacity-100 peer-checked:scale-100" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M2.2 6.2 4.8 8.7 9.8 3.4" />
                   </svg>
                 </span>
@@ -768,7 +790,7 @@ export const FarmFinder = () => {
               <button
                 type="button"
                 onClick={() => setFarmTypes([])}
-                className="rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-amber-300 transition hover:bg-amber-300/10 hover:text-amber-200"
+                className="rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-pink-300 transition hover:bg-[rgb(var(--accent-500))]/10 hover:text-pink-200"
               >
                 Clear
               </button>
@@ -850,48 +872,119 @@ export const FarmFinder = () => {
             <p className={labelClass}>4 · Fine tune</p>
             <h2 className="text-sm font-bold text-white">AR / BPM / Stars</h2>
           </div>
-          <span className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2.5 py-1.5 font-mono text-[10px] font-bold tracking-wider text-amber-200">
+          <span className="rounded-lg border border-[rgb(var(--accent-500))]/25 bg-[rgb(var(--accent-500))]/10 px-2.5 py-1.5 font-mono text-[10px] font-bold tracking-wider text-pink-200">
             {showAdvanced ? "HIDE ADVANCED" : "SHOW ADVANCED"}
           </span>
         </button>
 
         {showAdvanced && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {(["Ar", "Bpm", "Stars"] as const).map((field) => (
-              <div key={field} className="rounded-2xl border border-white/5 bg-black/20 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.03)]">
-                <p className={labelClass}>{field === "Ar" ? "AR" : field === "Bpm" ? "BPM" : "Stars"}</p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                  min={0}
-                  max={field === "Ar" ? 11 : field === "Stars" ? 15 : 999}
-                  step={field === "Stars" ? 0.1 : 1}
-                  inputMode="decimal"
-                  value={ranges[field].min}
-                  onChange={(e) => setRange(field, "min", e.target.value)}
-                  placeholder="min"
-                  aria-label={`${field} min`}
-                  className={inputClass}
-                  />
-                  <span className="font-mono text-xs text-slate-600">–</span>
-                  <input
-                    type="number"
-                  min={0}
-                  max={field === "Ar" ? 11 : field === "Stars" ? 15 : 999}
-                  step={field === "Stars" ? 0.1 : 1}
-                  inputMode="decimal"
-                  value={ranges[field].max}
-                  onChange={(e) => setRange(field, "max", e.target.value)}
-                  placeholder="max"
-                  aria-label={`${field} max`}
-                  className={inputClass}
-                  />
+          <div className="mt-4 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {(["Ar", "Bpm", "Stars", "Length"] as const).map((field) => (
+                <div key={field} className="rounded-2xl border border-white/5 bg-black/20 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.03)]">
+                  <p className={labelClass}>{field === "Ar" ? "AR" : field === "Bpm" ? "BPM" : field === "Stars" ? "Stars" : "Length (sec)"}</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={field === "Ar" ? 11 : field === "Stars" ? 15 : field === "Length" ? 9999 : 999}
+                      step={field === "Stars" ? 0.1 : 1}
+                      inputMode="decimal"
+                      value={(ranges as any)[field]?.min ?? ""}
+                      onChange={(e) => setRange(field, "min", e.target.value)}
+                      placeholder="min"
+                      aria-label={`${field} min`}
+                      className={inputClass}
+                    />
+                    <span className="font-mono text-xs text-slate-600">?</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={field === "Ar" ? 11 : field === "Stars" ? 15 : field === "Length" ? 9999 : 999}
+                      step={field === "Stars" ? 0.1 : 1}
+                      inputMode="decimal"
+                      value={(ranges as any)[field]?.max ?? ""}
+                      onChange={(e) => setRange(field, "max", e.target.value)}
+                      placeholder="max"
+                      aria-label={`${field} max`}
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+
           </div>
         )}
       </section>
+
+      {hiddenCount > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-[rgb(var(--accent-500))]/20 bg-black/20 shadow-[0_12px_36px_rgba(0,0,0,.2)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+            <button
+              type="button"
+              onClick={() => setHiddenManagerOpen((open) => !open)}
+              aria-expanded={hiddenManagerOpen}
+              aria-controls="farm-hidden-map-list"
+              className="flex min-w-0 items-center gap-2 text-left"
+            >
+              <span className="text-sm font-bold text-white">Hidden maps</span>
+              <span className="rounded-full border border-[rgb(var(--accent-500))]/25 bg-[rgb(var(--accent-500))]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[rgb(var(--accent-soft))]">
+                {hiddenCount}
+              </span>
+              <span className="text-[11px] text-slate-400">{hiddenManagerOpen ? "Hide list" : "Manage hidden maps"}</span>
+            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={showHidden}
+                  onChange={(e) => setShowHidden(e.target.checked)}
+                  className="h-4 w-4 rounded border-white/20 bg-white/5 accent-[rgb(var(--accent-500))]"
+                />
+                Show in results
+              </label>
+              <button
+                type="button"
+                onClick={() => setHiddenSetIds([])}
+                className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-semibold text-slate-300 transition hover:border-[rgb(var(--accent-500)/0.35)] hover:text-white"
+              >
+                Unhide all
+              </button>
+            </div>
+          </div>
+          {hiddenManagerOpen && (
+            <div id="farm-hidden-map-list" className="border-t border-white/[0.06] bg-black/[0.12] p-3">
+              <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                {Array.from(hiddenSetIdSet).map((setId) => {
+                  const item = hiddenItemBySetId.get(setId);
+                  return (
+                    <div key={`hidden-${setId}`} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[11px] font-semibold text-slate-200">
+                          {item ? `${item.set.artist} - ${item.set.title}` : `Map set #${setId}`}
+                        </p>
+                        {item && (
+                          <p className="truncate text-[10px] text-slate-500">
+                            {item.difficulty.version} · mapper {item.set.creator}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHiddenSetIds((prev) => prev.filter((id) => id !== setId))}
+                        className="shrink-0 rounded-lg border border-[rgb(var(--accent-500)/0.25)] bg-[rgb(var(--accent-500)/0.08)] px-2.5 py-1.5 text-[10px] font-semibold text-[rgb(var(--accent-soft))] transition hover:bg-[rgb(var(--accent-500)/0.14)]"
+                      >
+                        Unhide
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <div ref={resultsRef} className="scroll-mt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.03] to-transparent px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,.04)]">
@@ -904,13 +997,13 @@ export const FarmFinder = () => {
             </p>
             {similarTarget && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-100">
+                <span className="rounded-full border border-[rgb(var(--accent-500))]/30 bg-[rgb(var(--accent-500))]/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-pink-100">
                   Matching gameplay: stars / AR / BPM / length / PP ({safeFarmMod})
                 </span>
                 <button
                   type="button"
                   onClick={() => setSimilarTarget(null)}
-                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-200 hover:border-amber-300/40 hover:text-white"
+                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-200 hover:border-[rgb(var(--accent-500))]/40 hover:text-white"
                 >
                   Clear similar
                 </button>
@@ -924,7 +1017,7 @@ export const FarmFinder = () => {
                 value={farmSort}
                 onChange={(e) => setFarmSort(e.target.value as FarmSort)}
                 style={{ colorScheme: "dark" }}
-                className="!h-9 !w-auto !min-w-[220px] !shrink-0 !rounded-lg !border !border-white/10 !bg-black/40 !px-3 !py-0 !font-mono !text-[12px] !font-bold !leading-9 !text-white focus:!border-amber-300/40 focus:!ring-2 focus:!ring-amber-300/10"
+                className="!h-9 !w-auto !min-w-[220px] !shrink-0 !rounded-lg !border !border-white/10 !bg-black/40 !px-3 !py-0 !font-mono !text-[12px] !font-bold !leading-9 !text-white focus:!border-[rgb(var(--accent-500))]/40 focus:!ring-2 focus:!ring-[rgb(var(--accent-500))]/10"
               >
                 <option value="random">🎲 Random (recommended)</option>
                 <option value="pp">Highest PP</option>
@@ -961,7 +1054,7 @@ export const FarmFinder = () => {
               type="button"
               disabled={pageNumber <= 1}
               onClick={() => setPageNumber((n) => Math.max(1, n - 1))}
-              className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-amber-300/35 hover:text-white disabled:opacity-40"
+              className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-[rgb(var(--accent-500))]/35 hover:text-white disabled:opacity-40"
             >
               ‹ Prev
             </button>
@@ -979,7 +1072,7 @@ export const FarmFinder = () => {
               type="button"
               disabled={pageNumber >= pageCount}
               onClick={() => setPageNumber((n) => Math.min(pageCount, n + 1))}
-              className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-amber-300/35 hover:text-white disabled:opacity-40"
+              className="rounded-lg border border-white/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 transition hover:border-[rgb(var(--accent-500))]/35 hover:text-white disabled:opacity-40"
             >
               Next ›
             </button>
@@ -987,14 +1080,14 @@ export const FarmFinder = () => {
         </div>
 
         {farmTypes.length > 0 && strictTypeCount < visibleRecommendations.length && (
-          <div className="mb-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-4 py-2.5 text-xs text-amber-100/90">
-            Showing <span className="font-semibold text-amber-200">{strictTypeCount}</span> strict {typeLabel.toLowerCase()} matches first, then <span className="font-semibold text-white">{visibleRecommendations.length - strictTypeCount}</span> more maps that match your other filters so you have more pages to browse.
+          <div className="mb-4 rounded-xl border border-[rgb(var(--accent-500))]/20 bg-[rgb(var(--accent-500))]/[0.06] px-4 py-2.5 text-xs text-pink-100/90">
+            Showing <span className="font-semibold text-pink-200">{strictTypeCount}</span> strict {typeLabel.toLowerCase()} matches first, then <span className="font-semibold text-white">{visibleRecommendations.length - strictTypeCount}</span> more maps that match your other filters so you have more pages to browse.
           </div>
         )}
         {!farmIndexReady && !farmIndexError ? (
           <section data-farm-skeleton-section aria-busy="true" className="space-y-4">
             <div role="status" className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,.8)]" />
+              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[rgb(var(--accent-500))] shadow-[0_0_10px_rgb(var(--accent-500)/.8)]" />
               Loading the full farm library…
             </div>
             <div data-farm-results-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -1080,7 +1173,7 @@ export const FarmFinder = () => {
                   data-beatmap-card
                   className={cardClass}
                 >
-                  <div className="pointer-events-none absolute inset-x-8 -top-20 h-28 rounded-full bg-amber-300/10 opacity-0 blur-3xl transition-opacity duration-300 group-hover:opacity-100" />
+                  <div className="pointer-events-none absolute inset-x-8 -top-20 h-28 rounded-full bg-[rgb(var(--accent-500))]/10 opacity-0 blur-3xl transition-opacity duration-300 group-hover:opacity-100" />
                   <div data-farm-cover className="relative h-36 shrink-0 overflow-hidden">
                     <img
                       src={coverUrl(item.set.setId)}
@@ -1090,19 +1183,19 @@ export const FarmFinder = () => {
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0e0e18] via-[#0e0e18]/60 to-[#0e0e18]/10" />
-                    <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/60 to-transparent" />
+                    <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgb(var(--accent-500))]/50 to-transparent" />
                     <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-slate-200 backdrop-blur-md">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,.8)]" />
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[rgb(var(--accent-500))] shadow-[0_0_8px_rgb(var(--accent-500)/.8)]" />
                       Random
                     </div>
                     <div className={`absolute right-3 top-3 flex items-center gap-1.5 rounded-full border px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] backdrop-blur-md ${
                       isDownloading || isOpening
-                        ? "border-cyan-300/35 bg-cyan-400/10 text-cyan-100"
+                        ? "border-cyan-300/35 bg-[rgb(var(--accent-500))]/10 text-cyan-100"
                         : owned
                           ? "border-emerald-300/35 bg-emerald-400/10 text-emerald-100"
-                          : "border-amber-300/35 bg-amber-400/10 text-amber-100"
+                          : "border-[rgb(var(--accent-500))]/35 bg-[rgb(var(--accent-500))]/10 text-pink-100"
                     }`}>
-                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${isDownloading || isOpening ? "animate-pulse bg-cyan-300" : owned ? "bg-emerald-300" : "bg-amber-300"}`} />
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${isDownloading || isOpening ? "animate-pulse bg-cyan-300" : owned ? "bg-emerald-300" : "bg-[rgb(var(--accent-500))]"}`} />
                       {isDownloading ? "DOWNLOADING" : isOpening ? "OPENING OSU!" : owned ? "OWNED" : "NOT OWNED"}
                     </div>
                     <FarmSongButton item={item} />
@@ -1111,15 +1204,15 @@ export const FarmFinder = () => {
                         <p className="truncate text-[14px] font-bold leading-snug tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,.65)]">{item.set.title}</p>
                         <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-300/90">{item.set.artist} · {item.set.creator}</p>
                       </div>
-                      <div className="relative min-w-[68px] shrink-0 overflow-hidden rounded-xl border border-amber-200/25 bg-black/50 px-3 py-2 text-right shadow-[0_8px_22px_rgba(0,0,0,.4)] backdrop-blur-md">
-                        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/70 to-transparent" />
+                      <div className="relative min-w-[68px] shrink-0 overflow-hidden rounded-xl border border-[rgb(var(--accent-500))]/25 bg-black/50 px-3 py-2 text-right shadow-[0_8px_22px_rgba(0,0,0,.4)] backdrop-blur-md">
+                        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgb(var(--accent-500))]/50 to-transparent" />
                         <div className="flex items-center justify-end gap-1.5">
-                          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,.8)]" />
-                          <p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-amber-200/70">PP</p>
+                          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[rgb(var(--accent-500))] shadow-[0_0_8px_rgb(var(--accent-500)/.8)]" />
+                          <p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-pink-200/70">PP</p>
                         </div>
-                        <p className="mt-1 font-mono text-[24px] font-bold leading-none tracking-tight text-amber-100 tabular-nums">{Math.round(basePp100)}</p>
+                        <p className="mt-1 font-mono text-[24px] font-bold leading-none tracking-tight text-pink-100 tabular-nums">{Math.round(basePp100)}</p>
                         {farmAccuracy !== 100 && <p className="font-mono text-[11px] font-semibold text-cyan-100/80">{farmAccuracy}%: {Math.round(shownPp)}pp</p>}
-                        <div aria-hidden="true" className="mx-auto mt-1.5 h-0.5 w-10 rounded-full bg-gradient-to-r from-amber-200 to-pink-300" />
+                        <div aria-hidden="true" className="mx-auto mt-1.5 h-0.5 w-10 rounded-full bg-gradient-to-r from-[rgb(var(--accent-500))] to-[rgb(var(--accent-500))]" />
                       </div>
                     </div>
                   </div>
@@ -1134,7 +1227,7 @@ export const FarmFinder = () => {
                     <div className="flex flex-wrap items-center gap-1.5" data-farm-reasons-row>
                       <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">Why this map</span>
                       {item.reasons.map((reason) => (
-                        <span key={reason} className="rounded-full border border-amber-300/20 bg-amber-300/[0.07] px-2 py-0.5 font-mono text-[10px] font-medium text-amber-100/90">{reason}</span>
+                        <span key={reason} className="rounded-full border border-[rgb(var(--accent-500))]/20 bg-[rgb(var(--accent-500))]/[0.07] px-2 py-0.5 font-mono text-[10px] font-medium text-pink-100/90">{reason}</span>
                       ))}
                     </div>
 
@@ -1150,13 +1243,13 @@ export const FarmFinder = () => {
                       <div className="min-w-0 space-y-0.5"><p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">AR{stats.isEstimated ? " est" : ""}</p><p className="truncate text-[13px] font-semibold leading-none text-slate-200" title={stats.isEstimated ? "Approximate AR for selected mod" : "Base AR"}>{Number(stats.ar.toFixed(2)).toString()}</p></div>
                       <div className="min-w-0 space-y-0.5"><p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">BPM{stats.isEstimated ? " est" : ""}</p><p className="truncate text-[13px] font-semibold leading-none text-slate-200" title={stats.isEstimated ? "Approximate BPM for selected mod" : "Base BPM"}>{Math.round(stats.bpm)}</p></div>
                       <div className="min-w-0 space-y-0.5"><p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">LEN</p><p className="truncate text-[13px] font-semibold leading-none text-slate-200">{formatLength(stats.length)}</p></div>
-                      <div className="min-w-0 space-y-0.5"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">PP/MIN</p><p className="truncate text-[13px] font-bold leading-none text-amber-200">{Math.round(ppPerMin)}</p></div>
+                      <div className="min-w-0 space-y-0.5"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">PP/MIN</p><p className="truncate text-[13px] font-bold leading-none text-pink-200">{Math.round(ppPerMin)}</p></div>
                     </div>
 
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">Mod · live stats</p>
-                        <span className="font-mono text-[10px] font-bold text-amber-200/80">{cardMod}</span>
+                        <span className="font-mono text-[10px] font-bold text-pink-200/80">{cardMod}</span>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {visibleMods.map((mod) => (
@@ -1187,17 +1280,30 @@ export const FarmFinder = () => {
                         disabled={isDownloading || isOpening}
                         onClick={() => void (owned ? openInOsu(item) : downloadAndPlay(item))}
                         aria-label={owned ? `Open ${item.set.title} in osu!` : `Download and play ${item.set.title}`}
-                        className="flex-1 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-200 via-amber-300 to-pink-400 py-2 text-[11px] font-bold text-[#160c05] shadow-[0_6px_18px_rgba(251,191,36,.16)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:cursor-wait disabled:hover:translate-y-0 disabled:opacity-70"
+                        className="flex-1 rounded-xl border border-[rgb(var(--accent-500))]/35 bg-gradient-to-r from-[rgb(var(--accent-500))] via-[rgb(var(--accent-600))] to-[rgb(var(--accent-700))] py-2 text-[11px] font-bold text-[#1A1030] shadow-[0_6px_18px_rgb(var(--accent-500)/.16)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:cursor-wait disabled:hover:translate-y-0 disabled:opacity-70"
                       >
                         {isDownloading ? "Downloading…" : isOpening ? "🎮 Opening osu!" : owned ? "🎮 Open in osu!" : "Download & play"}
                       </button>
                       <button
                         type="button"
                         onClick={() => { setSimilarTarget(item); setPageNumber(1); window.setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); toast.info(`Finding similar gameplay to ${item.set.title}`); }}
-                        className={`rounded-xl border px-2.5 py-2 font-mono text-[10px] font-semibold transition ${similarTarget?.set?.setId === item.set.setId && similarTarget?.difficulty?.id === item.difficulty.id ? "border-amber-300/50 bg-amber-300/15 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-amber-300/40 hover:bg-amber-300/[0.06] hover:text-white"}`}
+                        className={`rounded-xl border px-2.5 py-2 font-mono text-[10px] font-semibold transition ${similarTarget?.set?.setId === item.set.setId && similarTarget?.difficulty?.id === item.difficulty.id ? "border-[rgb(var(--accent-500))]/50 bg-[rgb(var(--accent-500))]/15 text-pink-100" : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-[rgb(var(--accent-500))]/40 hover:bg-[rgb(var(--accent-500))]/[0.06] hover:text-white"}`}
                         title="Find maps with similar gameplay (stars, AR, BPM, length, PP feel)"
                       >
                         Similar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hidden = hiddenSetIdSet.has(item.set.setId);
+                          setHiddenSetIds((prev) => hidden ? prev.filter((id) => id !== item.set.setId) : (prev.includes(item.set.setId) ? prev : [...prev, item.set.setId]));
+                          if (!hidden) setHiddenManagerOpen(true);
+                          toast.info(hidden ? "Map unhidden." : "Map hidden. Use the Hidden maps section above the results to restore it.");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-bold text-slate-300 transition hover:border-[rgb(var(--accent-500)/0.30)] hover:text-pink-100"
+                        title={hiddenSetIdSet.has(item.set.setId) ? "Unhide this map" : "Hide this map from Farm Finder results"}
+                      >
+                        {hiddenSetIdSet.has(item.set.setId) ? "Unhide" : "Hide"}
                       </button>
                       <button
                         type="button"

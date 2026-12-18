@@ -1,4 +1,5 @@
 ﻿import axios from "axios";
+import crypto from "crypto";
 import { app } from "electron";
 import settings from "electron-settings";
 import fs from "fs";
@@ -41,6 +42,10 @@ export interface OsuProfile {
   rankedScore: number;
   topPlays: OsuProfileScore[];
   recentPlays: OsuProfileScore[];
+  /** beatmapId -> grade for a much wider set of played maps (Map Search cards). */
+  playRanks: Record<string, string>;
+  /** beatmapId -> mods used for that grade, e.g. "HDDT" or "NM". */
+  playRankMods: Record<string, string>;
   fetchedAt: string;
 }
 
@@ -54,23 +59,41 @@ const API_BASE = "https://osu.ppy.sh/api";
 const FILTER_BASE = "https://v2.nzbasic.com";
 const MIRROR_BASE = "https://mirror.hinamizawa.ai";
 const PROFILE_CACHE_TTL_MS = 60 * 1000;
+const PROFILE_CACHE_VERSION = 2;
+const PLAYED_RANK_CACHE_VERSION = 2;
 const BEATMAP_CACHE_TTL_MS = 60 * 60 * 1000;
 const PROFILE_CACHE_FILE = path.join(app.getPath("userData"), "osu-profile-cache.json");
+const PLAYED_RANKS_CACHE_FILE = path.join(app.getPath("userData"), "osu-played-ranks-cache.json");
 const LEGACY_KEY_PATTERN = /^[a-f0-9]{40}$/i;
 const VALID_MODES = new Set([0, 1, 2, 3]);
+
+// Caches are keyed by a one-way signature so no account key or username is
+// ever written to disk.
+const accountSignature = (username: string, key: string) =>
+  crypto.createHash("sha256").update(`${username.toLowerCase()}\u0000${key}`).digest("hex").slice(0, 16);
 
 const normalizeMode = (value: unknown): number => {
   const parsed = Math.trunc(Number(value));
   return VALID_MODES.has(parsed) ? parsed : 0;
 };
 
-type CachedProfile = { key: string; at: number; value: OsuProfile };
+type CachedProfileValue = Omit<OsuProfile, "username">;
+type CachedProfile = { version: number; sig: string; at: number; value: CachedProfileValue };
+
+const dropStaleCacheFile = (file: string) => {
+  try {
+    fs.unlinkSync(file);
+  } catch {
+    // Nothing to remove.
+  }
+};
 
 const loadProfileCache = (): CachedProfile | null => {
   try {
     const parsed = JSON.parse(fs.readFileSync(PROFILE_CACHE_FILE, "utf8"));
     if (
-      parsed && typeof parsed.key === "string" &&
+      parsed && parsed.version === PROFILE_CACHE_VERSION &&
+      typeof parsed.sig === "string" &&
       Number.isFinite(parsed.at) && parsed.value && typeof parsed.value === "object"
     ) {
       return parsed as CachedProfile;
@@ -78,10 +101,33 @@ const loadProfileCache = (): CachedProfile | null => {
   } catch {
     // Missing or invalid cache is fine; the first live fetch will create it.
   }
+  dropStaleCacheFile(PROFILE_CACHE_FILE);
   return null;
 };
 
+type PlayedRankEntry = { at: number; rank: string | null; mods: string };
+type PlayedRankCache = { version: number; sig: string; entries: Record<string, PlayedRankEntry> };
+
+const loadPlayedRankCache = (): PlayedRankCache => {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(PLAYED_RANKS_CACHE_FILE, "utf8"));
+    if (
+      parsed && parsed.version === PLAYED_RANK_CACHE_VERSION &&
+      typeof parsed.sig === "string" &&
+      parsed.entries && typeof parsed.entries === "object" && !Array.isArray(parsed.entries)
+    ) {
+      return parsed as PlayedRankCache;
+    }
+  } catch {
+    // Missing or invalid cache is fine; the first live fetch will create it.
+  }
+  dropStaleCacheFile(PLAYED_RANKS_CACHE_FILE);
+  return { version: PLAYED_RANK_CACHE_VERSION, sig: "", entries: {} };
+};
+
 let profileCache: CachedProfile | null = loadProfileCache();
+let playedRankCache: PlayedRankCache = loadPlayedRankCache();
+let apiRateLimitedUntil = 0;
 const profileRequests = new Map<string, Promise<OsuProfile>>();
 const beatmapCache = new Map<number, { at: number; value: BeatmapInfo }>();
 const mapPpCache = new Map<string, { at: number; value: number | null }>();
@@ -90,9 +136,29 @@ const playPpCache = new Map<string, { at: number; value: number | null }>();
 const persistProfileCache = () => {
   if (!profileCache) return;
   try {
-    fs.writeFileSync(PROFILE_CACHE_FILE, JSON.stringify(profileCache));
+    const value = { ...profileCache.value } as Record<string, unknown>;
+    delete value.username;
+    fs.writeFileSync(PROFILE_CACHE_FILE, JSON.stringify({
+      version: PROFILE_CACHE_VERSION,
+      sig: profileCache.sig,
+      at: profileCache.at,
+      value,
+    }));
   } catch {
     // Cache persistence is best-effort; live refresh still works without it.
+  }
+};
+
+const persistPlayedRankCache = () => {
+  try {
+    const entries = Object.entries(playedRankCache.entries);
+    if (entries.length > 4000) {
+      entries.sort((a, b) => a[1].at - b[1].at);
+      playedRankCache.entries = Object.fromEntries(entries.slice(entries.length - 4000));
+    }
+    fs.writeFileSync(PLAYED_RANKS_CACHE_FILE, JSON.stringify(playedRankCache));
+  } catch {
+    // Best-effort only; live lookups still work without persistence.
   }
 };
 
@@ -121,6 +187,17 @@ const decodeMods = (bits: number): string[] => {
   return MOD_FLAGS
     .filter(([bit]) => value % (2 ** (bit + 1)) >= 2 ** bit)
     .map(([, label]) => label);
+};
+
+// Show the mods actually used on the score, with NC/PF replacing DT/SD.
+const formatScoreMods = (mods: string[]): string => {
+  const available = new Set(mods);
+  if (available.has("NC")) available.delete("DT");
+  if (available.has("PF")) available.delete("SD");
+  return MOD_FLAGS
+    .map(([, label]) => label)
+    .filter((label) => available.has(label))
+    .join("") || "NM";
 };
 
 const numberValue = (value: unknown): number => {
@@ -315,7 +392,7 @@ const refreshProfile = async (
   key: string,
   username: string,
   mode: number,
-  cacheKey: string,
+  sig: string,
 ): Promise<OsuProfile> => {
   const request = async (endpoint: string, extra: Record<string, string | number>) => {
     const response = await axios.get(`${API_BASE}/${endpoint}`, {
@@ -338,7 +415,10 @@ const refreshProfile = async (
 
   const [userRows, bestRows, recentRows] = await Promise.all([
     request("get_user", {}),
-    request("get_user_best", { limit: 5 }),
+    // Fetch the full top-100 so Map Search can show a rank on far more cards.
+    // Home still renders only the first five, and we skip PP enrichment for the
+    // rest, so this costs no extra requests beyond the single API call.
+    request("get_user_best", { limit: 100 }),
     request("get_user_recent", { limit: 12 }),
   ]);
 
@@ -346,16 +426,30 @@ const refreshProfile = async (
   if (!user) throw new Error(`No osu! profile was found for ${username}.`);
   const best = Array.isArray(bestRows) ? bestRows : [];
   const recent = Array.isArray(recentRows) ? recentRows : [];
+  const topBest = best.slice(0, 5);
+
+  // First occurrence wins: get_user_best is PP-descending, so that is the
+  // stronger score. Recent plays fill in maps outside the top 100.
+  const playRanks: Record<string, string> = {};
+  const playRankMods: Record<string, string> = {};
+  for (const row of [...best, ...recent]) {
+    const beatmapId = numberValue(row?.beatmap_id);
+    const rank = String(row?.rank || "");
+    if (beatmapId > 0 && rank && !playRanks[String(beatmapId)]) {
+      playRanks[String(beatmapId)] = rank;
+      playRankMods[String(beatmapId)] = formatScoreMods(decodeMods(numberValue(row?.enabled_mods)));
+    }
+  }
 
   const beatmapIds = Array.from(new Set(
-    [...best, ...recent].map((row) => numberValue(row?.beatmap_id)).filter((id) => id > 0),
+    [...topBest, ...recent].map((row) => numberValue(row?.beatmap_id)).filter((id) => id > 0),
   ));
   const infos = await fetchBeatmapInfos(beatmapIds);
   const infoFor = (id: number): BeatmapInfo => infos.get(id) || {
     setId: 0, title: `Beatmap ${id}`, artist: "", version: "", stars: null,
   };
 
-  const topPlays = best.map((row) => toScore(row, infoFor(numberValue(row?.beatmap_id))));
+  const topPlays = topBest.map((row) => toScore(row, infoFor(numberValue(row?.beatmap_id))));
   const recentPlays = dedupeRecentPlays(recent.map((row) => toScore(row, infoFor(numberValue(row?.beatmap_id)))));
   await Promise.all(recentPlays.map(async (score) => {
     score.playPp = await fetchPlayPp(score, mode);
@@ -377,52 +471,61 @@ const refreshProfile = async (
     rankedScore: numberValue(user.ranked_score),
     topPlays,
     recentPlays,
+    playRanks,
+    playRankMods,
     fetchedAt: new Date().toISOString(),
   };
 
-  profileCache = { key: cacheKey, at: Date.now(), value };
+  const persistedValue = { ...value } as Record<string, unknown>;
+  delete persistedValue.username;
+  profileCache = { version: PROFILE_CACHE_VERSION, sig, at: Date.now(), value: persistedValue as CachedProfileValue };
   persistProfileCache();
   return value;
 };
 
-const fetchOsuProfile = async (force = false, modeInput: unknown = 0): Promise<OsuProfile> => {
-  const mode = normalizeMode(modeInput);
+const getApiCredentials = async (): Promise<{ key: string; username: string }> => {
   const key = String(settings.getSync("osuApiKey") || "").trim();
   if (!key) throw new Error("Add your osu! legacy API key in Settings to load your profile.");
   if (!LEGACY_KEY_PATTERN.test(key)) {
     throw new Error("That does not look like a legacy API key. Use the 40-character hexadecimal key from the Legacy API page, not an OAuth client secret or access token.");
   }
-
   const configuredName = String(settings.getSync("osuUsername") || "").trim();
   const username = configuredName || await readOsuUsername();
   if (!username) throw new Error("Could not find your osu! username. Set it in Settings.");
+  return { key, username };
+};
 
-  const cacheKey = `${username.toLowerCase()}:${key.slice(-4)}:${mode}`;
-  const cached = profileCache?.key === cacheKey ? profileCache : null;
+const fetchOsuProfile = async (force = false, modeInput: unknown = 0): Promise<OsuProfile> => {
+  const mode = normalizeMode(modeInput);
+  const { key, username } = await getApiCredentials();
+
+  const sig = `${accountSignature(username, key)}:${mode}`;
+  const cached = profileCache?.sig === sig ? profileCache : null;
+  const hydrate = (value: CachedProfileValue): OsuProfile => ({ ...value, username });
 
   // Stale-while-revalidate: Home can paint the cached profile immediately and
   // refresh in the background instead of waiting on the network every visit.
   if (!force && cached) {
-    if (Date.now() - cached.at < PROFILE_CACHE_TTL_MS) return cached.value;
-    if (!profileRequests.has(cacheKey)) {
-      const task = refreshProfile(key, username, mode, cacheKey);
-      profileRequests.set(cacheKey, task);
+    if (Date.now() - cached.at < PROFILE_CACHE_TTL_MS) return hydrate(cached.value);
+    if (!profileRequests.has(sig)) {
+      const task = refreshProfile(key, username, mode, sig);
+      profileRequests.set(sig, task);
       void task.catch(() => undefined).finally(() => {
-        if (profileRequests.get(cacheKey) === task) profileRequests.delete(cacheKey);
+        if (profileRequests.get(sig) === task) profileRequests.delete(sig);
       });
     }
-    return cached.value;
+    return hydrate(cached.value);
   }
 
-  const existing = profileRequests.get(cacheKey);
+  const existing = profileRequests.get(sig);
   if (existing) return existing;
 
-  const task = refreshProfile(key, username, mode, cacheKey);
-  profileRequests.set(cacheKey, task);
+  const task = refreshProfile(key, username, mode, sig);
+  profileRequests.set(sig, task);
   try {
     return await task;
   } finally {
-    if (profileRequests.get(cacheKey) === task) profileRequests.delete(cacheKey);
+    if (profileRequests.get(sig) === task) profileRequests.delete(sig);
   }
 };
 
@@ -435,14 +538,110 @@ export const handleGetOsuProfile = async (_event: E, force = false, mode?: unkno
   }
 };
 
+export type PlayRankInfo = { rank: string; mods: string };
+
+export type BeatmapPlayRanksResult =
+  | { ok: true; ranks: Record<string, PlayRankInfo> }
+  | { ok: false; error: string };
+
+// Legacy API has no "all played maps" endpoint, so look up the visible cards
+// directly with get_scores?u=<username>. Results are cached on disk (24h for a
+// rank, 1h for a miss) so scrolling/filtering does not re-request the same map.
+export const handleGetBeatmapPlayRanks = async (
+  _event: E,
+  beatmapIds: unknown,
+  modeInput?: unknown,
+): Promise<BeatmapPlayRanksResult> => {
+  try {
+    const { key, username } = await getApiCredentials();
+    const mode = normalizeMode(modeInput);
+    const sig = accountSignature(username, key);
+    if (playedRankCache.sig !== sig) playedRankCache = { version: PLAYED_RANK_CACHE_VERSION, sig, entries: {} };
+    const ids = Array.isArray(beatmapIds)
+      ? Array.from(new Set(
+          beatmapIds
+            .map((value) => Math.trunc(Number(value)))
+            .filter((id) => Number.isFinite(id) && id > 0),
+        )).slice(0, 50)
+      : [];
+    if (!ids.length) return { ok: true, ranks: {} };
+
+    const ranks: Record<string, PlayRankInfo> = {};
+    const identity = username.toLowerCase();
+    const cacheKeyFor = (id: number) => `${mode}:${id}`;
+    const ttlFor = (rank: string | null) => (rank ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000);
+    const pending = ids.filter((id) => {
+      const entry = playedRankCache.entries[cacheKeyFor(id)];
+      if (entry && Date.now() - entry.at < ttlFor(entry.rank)) {
+        if (entry.rank) ranks[String(id)] = { rank: entry.rank, mods: entry.mods || "NM" };
+        return false;
+      }
+      return true;
+    });
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length) {
+        const beatmapId = pending[cursor++];
+        const cacheKey = cacheKeyFor(beatmapId);
+        let rank: string | null = null;
+        let mods = "NM";
+        if (Date.now() >= apiRateLimitedUntil) {
+          try {
+            const response = await axios.get<any[]>(`${API_BASE}/get_scores`, {
+              params: { b: beatmapId, u: username, k: key, m: mode, limit: 1 },
+              timeout: 10000,
+              headers: { Accept: "application/json" },
+              validateStatus: () => true,
+            });
+            if (response.status === 429) {
+              apiRateLimitedUntil = Date.now() + 60 * 1000;
+            } else if (response.status === 200 && Array.isArray(response.data) && response.data.length) {
+              const row = response.data[0];
+              const rowName = String(row?.username || "").toLowerCase();
+              // get_scores?u= should return only this user's score. Ignore the
+              // row if the API ignored the filter, so we never show someone
+              // else's grade as the player's.
+              if (!rowName || rowName === identity) {
+                const raw = String(row?.rank || "").toUpperCase();
+                if (raw) {
+                  rank = raw;
+                  mods = formatScoreMods(decodeMods(numberValue(row?.enabled_mods)));
+                }
+              }
+            }
+          } catch {
+            // Best-effort: missing rank for one map should not fail the batch.
+          }
+        }
+        playedRankCache.entries[cacheKey] = { at: Date.now(), rank, mods };
+        if (rank) ranks[String(beatmapId)] = { rank, mods };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, pending.length) }, worker));
+    if (pending.length) persistPlayedRankCache();
+    return { ok: true, ranks };
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: raw.replace(/^Error:\s*/, "") };
+  }
+};
+
 export const clearOsuProfileCaches = () => {
   profileCache = null;
+  playedRankCache = { version: PLAYED_RANK_CACHE_VERSION, sig: "", entries: {} };
+  apiRateLimitedUntil = 0;
   profileRequests.clear();
   beatmapCache.clear();
   mapPpCache.clear();
   playPpCache.clear();
   try {
     fs.unlinkSync(PROFILE_CACHE_FILE);
+  } catch {
+    // Nothing to clear.
+  }
+  try {
+    fs.unlinkSync(PLAYED_RANKS_CACHE_FILE);
   } catch {
     // Nothing to clear.
   }

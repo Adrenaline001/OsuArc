@@ -131,20 +131,65 @@ export interface OpenBeatmapInOsuResult {
 // carries the target beatmap's MD5, then escaping from the results screen back
 // to song select. No tosu, website, browser, or osu:// link is involved.
 const REPLAY_TEMPLATE_BASE64 =
-  "AP4oNQELIGM0ODhlNTM2MDc3YTFlNWY0MDhlODcwNjdjNGIzNTIwCwNCQkQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4tMhI3ggtAAAAXQAAgAD//////////wAYHwJDUQO0DobDyTn5Hncgnxhe1sYy+aUH///tKwAAAAAAAAAAAAAAAAAA";
+  "AP4oNQELIGM0ODhlNTM2MDc3YTFlNWY0MDhlODcwNjdjNGIzNTIwCwZPc3VBcmMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4tMhI3ggtAAAAXQAAgAD//////////wAYHwJDUQO0DobDyTn5Hncgnxhe1sYy+aUH///tKwAAAAAAAAAAAAAAAAAA";
 
 /** Build a tiny .osr whose beatmap MD5 is the exact local file we want selected. */
 const createReplayBuffer = (checksum: string): Buffer => {
   const buf = Buffer.from(REPLAY_TEMPLATE_BASE64, "base64");
   const md5 = Buffer.from(checksum.toLowerCase(), "ascii");
-  if (buf.length !== 138 || md5.length !== 32) {
+  if (md5.length !== 32) {
     throw new Error("Invalid replay template.");
   }
-  md5.copy(buf, 7);
-  // Corrupt one byte of the compressed frame stream. osu! still reads the
-  // beatmap MD5 and selects the map, but the replay is not playable, so no
-  // 0-score entry is ever written to the local ranking.
-  buf[85] ^= 0xff;
+
+  const readUleb = (buffer: Buffer, off: number) => {
+    let result = 0;
+    let shift = 0;
+    let i = off;
+    while (i < buffer.length) {
+      const byte = buffer[i++];
+      result |= (byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) break;
+      shift += 7;
+    }
+    return { value: result, next: i };
+  };
+  const skipOsuString = (buffer: Buffer, off: number) => {
+    if (off >= buffer.length) throw new Error("Invalid replay template.");
+    const ind = buffer[off];
+    if (ind === 0x00) return off + 1;
+    if (ind !== 0x0b) throw new Error("Invalid replay template.");
+    const len = readUleb(buffer, off + 1);
+    const end = len.next + len.value;
+    if (end > buffer.length) throw new Error("Invalid replay template.");
+    return end;
+  };
+
+  // Layout: mode(1) + version(4) + beatmapMd5(string) + ...
+  let o = 1 + 4;
+  const md5StringStart = o;
+  o = skipOsuString(buf, o); // beatmap MD5
+  o = skipOsuString(buf, o); // player name
+  o = skipOsuString(buf, o); // replay MD5
+  o += 2 + 2 + 2 + 2 + 2 + 2 + 4 + 2 + 1 + 4; // counts/score/combo/perfect/mods
+  o = skipOsuString(buf, o); // life bar graph
+  o += 8; // timestamp
+  if (o + 4 > buf.length) throw new Error("Invalid replay template.");
+  const lzmaLen = buf.readInt32LE(o);
+  const lzmaStart = o + 4;
+  const lzmaEnd = lzmaLen > 0 ? Math.min(buf.length, lzmaStart + lzmaLen) : buf.length;
+  if (lzmaStart >= lzmaEnd) throw new Error("Invalid replay template.");
+
+  // Beatmap MD5 string bytes start at: mode+version + 0x0b + uleb(32)
+  const md5BytesStart = md5StringStart + 2;
+  if (buf[md5StringStart] !== 0x0b || buf[md5StringStart + 1] !== 32 || md5BytesStart + 32 > buf.length) {
+    throw new Error("Invalid replay template.");
+  }
+  md5.copy(buf, md5BytesStart);
+
+  // Corrupt the compressed frame stream heavily so osu! cannot play the
+  // replay through to a scored result. Keep the header + beatmap MD5 intact so
+  // osu! still uses it to select the exact difficulty.
+  for (let i = lzmaStart; i < lzmaEnd; i += 3) buf[i] ^= 0xff;
   return buf;
 };
 
@@ -159,7 +204,7 @@ Add-Type -AssemblyName System.Runtime.Remoting
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public class BbdReplay {
+public class OsuArcReplay {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
@@ -177,7 +222,7 @@ if (-not (Test-Path -LiteralPath $ReplayPath)) { throw 'Replay file not found' }
 
 $asm = [System.Reflection.Assembly]::LoadFrom($exe)
 $ipcType = $asm.GetType('osu.Helpers.InterProcessOsu', $true)
-$channel = 'bbd-replay-' + [guid]::NewGuid().ToString('N').Substring(0,10)
+$channel = 'osuarc-replay-' + [guid]::NewGuid().ToString('N').Substring(0,10)
 $client = [System.Runtime.Remoting.Channels.Ipc.IpcClientChannel]::new($channel, $null)
 [System.Runtime.Remoting.Channels.ChannelServices]::RegisterChannel($client, $false)
 $remote = [System.Activator]::GetObject($ipcType, 'ipc://osu!/loader')
@@ -235,29 +280,47 @@ if (-not $reachedRank) {
   throw "Replay did not reach the results screen (mode=$mode checksum=$($cs -eq $Checksum) replay=$rep)"
 }
 
-$proc = Get-Process -Name 'osu!' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1
-if ($proc) {
+# Give results screen a moment to settle before sending Escape.
+Start-Sleep -Milliseconds 300
+
+function Send-Esc {
+  $proc = Get-Process -Name 'osu!' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1
+  if (-not $proc) { return }
   $hwnd = $proc.MainWindowHandle
-  $fg = [BbdReplay]::GetForegroundWindow(); $fgPid=0; $fgTid=[BbdReplay]::GetWindowThreadProcessId($fg,[ref]$fgPid)
-  $tp=0; $tt=[BbdReplay]::GetWindowThreadProcessId($hwnd,[ref]$tp)
-  $ct=[BbdReplay]::GetCurrentThreadId()
-  if ($fgTid -and $fgTid -ne $tt) { [BbdReplay]::AttachThreadInput($ct,$fgTid,$true)|Out-Null }
-  if ($tt -and $tt -ne $ct) { [BbdReplay]::AttachThreadInput($ct,$tt,$true)|Out-Null }
-  [BbdReplay]::ShowWindow($hwnd,9)|Out-Null
-  [BbdReplay]::BringWindowToTop($hwnd)|Out-Null
-  [BbdReplay]::SetForegroundWindow($hwnd)|Out-Null
-  [BbdReplay]::keybd_event(27,0,0,[UIntPtr]::Zero)
-  Start-Sleep -Milliseconds 20
-  [BbdReplay]::keybd_event(27,0,2,[UIntPtr]::Zero)
-  if ($tt -and $tt -ne $ct) { [BbdReplay]::AttachThreadInput($ct,$tt,$false)|Out-Null }
-  if ($fgTid -and $fgTid -ne $tt) { [BbdReplay]::AttachThreadInput($ct,$fgTid,$false)|Out-Null }
+  $fg = [OsuArcReplay]::GetForegroundWindow(); $fgPid=0; $fgTid=[OsuArcReplay]::GetWindowThreadProcessId($fg,[ref]$fgPid)
+  $tp=0; $tt=[OsuArcReplay]::GetWindowThreadProcessId($hwnd,[ref]$tp)
+  $ct=[OsuArcReplay]::GetCurrentThreadId()
+  if ($fgTid -and $fgTid -ne $tt) { [OsuArcReplay]::AttachThreadInput($ct,$fgTid,$true)|Out-Null }
+  if ($tt -and $tt -ne $ct) { [OsuArcReplay]::AttachThreadInput($ct,$tt,$true)|Out-Null }
+  [OsuArcReplay]::ShowWindow($hwnd,9)|Out-Null
+  [OsuArcReplay]::BringWindowToTop($hwnd)|Out-Null
+  [OsuArcReplay]::SetForegroundWindow($hwnd)|Out-Null
+  Start-Sleep -Milliseconds 80
+  [OsuArcReplay]::keybd_event(27,0,0,[UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 80
+  [OsuArcReplay]::keybd_event(27,0,2,[UIntPtr]::Zero)
+  if ($tt -and $tt -ne $ct) { [OsuArcReplay]::AttachThreadInput($ct,$tt,$false)|Out-Null }
+  if ($fgTid -and $fgTid -ne $tt) { [OsuArcReplay]::AttachThreadInput($ct,$fgTid,$false)|Out-Null }
 }
 
-$deadline2 = (Get-Date).AddSeconds(15)
-do {
-  Start-Sleep -Milliseconds 200
-  $mode2 = Get-Mode
-} while (-not (Is-SelectMode $mode2) -and (Get-Date) -lt $deadline2)
+# Try Escape a few times; osu! can miss the first key if not fully ready.
+$deadline2 = (Get-Date).AddSeconds(20)
+$mode2 = Get-Mode
+while (-not (Is-SelectMode $mode2) -and (Get-Date) -lt $deadline2) {
+  Send-Esc
+  $waitUntil = (Get-Date).AddMilliseconds(900)
+  do {
+    Start-Sleep -Milliseconds 200
+    $mode2 = Get-Mode
+    if ((Is-SelectMode $mode2) -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+  } while ((Get-Date) -lt $waitUntil -and -not (Is-SelectMode $mode2))
+}
+if ((Is-SelectMode $mode2) -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
+# One last nudge before giving up.
+Send-Esc
+Start-Sleep -Milliseconds 600
+$mode2 = Get-Mode
+if ((Is-SelectMode $mode2) -and (Get-Checksum) -eq $Checksum -and -not (Test-Replay)) { exit 0 }
 if (-not (Is-SelectMode $mode2)) { throw 'Could not return to song select' }
 if ((Get-Checksum) -ne $Checksum) { throw 'Replay selected a different difficulty' }
 if (Test-Replay) { throw 'Replay mode is still active' }
@@ -451,8 +514,8 @@ const selectExactDifficultyByChecksum = async (
   checksum: string,
 ): Promise<{ ok: boolean; message?: string }> => {
   const unique = `${Date.now()}-${process.pid.toString(16)}-${Math.random().toString(16).slice(2)}`;
-  const scriptPath = path.join(os.tmpdir(), `bbd-replay-${unique}.ps1`);
-  const replayPath = path.join(os.tmpdir(), `bbd-replay-${unique}.osr`);
+  const scriptPath = path.join(os.tmpdir(), `osuarc-replay-${unique}.ps1`);
+  const replayPath = path.join(os.tmpdir(), `osuarc-replay-${unique}.osr`);
   try {
     await fs.promises.writeFile(scriptPath, OSU_REPLAY_SCRIPT, "utf8");
     await fs.promises.writeFile(replayPath, createReplayBuffer(checksum));
@@ -630,8 +693,8 @@ export const handleOpenBeatmapInOsu = async (
     const raw = await fs.promises.readFile(filePath);
     const checksum = createHash("md5").update(raw).digest("hex");
     const unique = `${Date.now()}-${process.pid.toString(16)}`;
-    scriptPath = path.join(os.tmpdir(), `bbd-replay-${unique}.ps1`);
-    replayPath = path.join(os.tmpdir(), `bbd-replay-${unique}.osr`);
+    scriptPath = path.join(os.tmpdir(), `osuarc-replay-${unique}.ps1`);
+    replayPath = path.join(os.tmpdir(), `osuarc-replay-${unique}.osr`);
     await fs.promises.writeFile(scriptPath, OSU_REPLAY_SCRIPT, "utf8");
     await fs.promises.writeFile(replayPath, createReplayBuffer(checksum));
     const result = await runReplayScript(scriptPath, osuDir, replayPath, checksum);
@@ -659,7 +722,7 @@ export const handleRestartOsu = async (_event: E): Promise<{ ok: boolean; messag
   if (!osuDir || !fs.existsSync(exe)) return { ok: false, message: "Set a valid osu!stable folder in Settings first." };
 
   const unique = `${Date.now()}-${process.pid.toString(16)}`;
-  const scriptPath = path.join(os.tmpdir(), `bbd-osu-restart-${unique}.ps1`);
+  const scriptPath = path.join(os.tmpdir(), `osuarc-osu-restart-${unique}.ps1`);
   try {
     await fs.promises.writeFile(scriptPath, OSU_RESTART_SCRIPT, "utf8");
     const result = await runOsuRestartScript(scriptPath, osuDir);

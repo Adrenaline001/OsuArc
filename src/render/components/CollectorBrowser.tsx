@@ -577,7 +577,7 @@ export const CollectorBrowser = () => {
             ) : categoriesError ? (
               <div role="alert" className="rounded-xl border border-red-400/20 bg-red-500/[0.06] p-3 text-sm text-red-200">
                 <div>{categoriesError}</div>
-                <button type="button" onClick={() => void loadCategories()} className="mt-2 text-xs font-semibold text-[#bae6fd] hover:text-white">Try again</button>
+                <button type="button" onClick={() => void loadCategories()} className="mt-2 text-xs font-semibold text-[rgb(var(--accent-soft))] hover:text-white">Try again</button>
               </div>
             ) : (
               <div className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.035] to-transparent p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.04)]">
@@ -801,7 +801,7 @@ export const CollectorBrowser = () => {
             {collectionsError && (
               <div role="alert" className="rounded-xl border border-red-400/20 bg-red-500/[0.06] p-4 text-sm text-red-200">
                 <p>{collectionsError}</p>
-                <button type="button" onClick={() => setCollectionReload((version) => version + 1)} className="mt-2 text-xs font-semibold text-[#bae6fd] hover:text-white">Try again</button>
+                <button type="button" onClick={() => setCollectionReload((version) => version + 1)} className="mt-2 text-xs font-semibold text-[rgb(var(--accent-soft))] hover:text-white">Try again</button>
               </div>
             )}
             {!loadingCollections && !collectionsError && visibleCollections.map((collection, index) => (
@@ -840,7 +840,7 @@ export const CollectorBrowser = () => {
                       <span className="inline-flex items-center gap-1">
                         <span className="font-bold text-slate-200">{(collection.beatmapsetCount || collection.beatmapCount).toLocaleString()}</span> maps
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[#fcd34d]">
+                      <span className="inline-flex items-center gap-1 text-[#FF9CC2]">
                         <StarIcon style={{ fontSize: 11 }} />
                         <span className="font-bold">{collection.favourites.toLocaleString()}</span>
                       </span>
@@ -942,7 +942,7 @@ export const CollectorBrowser = () => {
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
                         <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-slate-300">{selected.beatmapsetCount || selected.beatmapCount} maps</span>
                         {selected.uploader && <span className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-1 text-slate-500">by {selected.uploader}</span>}
-                        {selected.favourites ? <span className="rounded-lg border border-[rgba(252,211,77,0.2)] bg-[rgba(251,191,36,0.07)] px-2 py-1 text-[#fcd34d]">{selected.favourites.toLocaleString()} favourites</span> : null}
+                        {selected.favourites ? <span className="rounded-lg border border-[rgba(255,61,139,0.25)] bg-[rgba(255,61,139,0.08)] px-2 py-1 text-[#FF9CC2]">{selected.favourites.toLocaleString()} favourites</span> : null}
                         <span
                           title="Map sets in this collection that are not in your osu! Songs folder"
                           className={`rounded-lg border px-2 py-1 ${missingInfo.count == null ? "border-white/[0.08] bg-white/[0.03] text-slate-400" : "border-[rgba(244,114,182,0.3)] bg-[rgba(244,114,182,0.08)] text-[#f9a8d4]"}`}
@@ -1082,7 +1082,7 @@ export const CollectorBrowser = () => {
                 {beatmapsError && (
                   <div role="alert" className="rounded-xl border border-red-400/20 bg-red-500/[0.06] p-4 text-sm text-red-200">
                     <p>{beatmapsError}</p>
-                    <button type="button" onClick={() => void loadBeatmaps(selected, cursor ?? 0, beatmaps.length > 0)} className="mt-2 text-xs font-semibold text-[#bae6fd] hover:text-white">Try again</button>
+                    <button type="button" onClick={() => void loadBeatmaps(selected, cursor ?? 0, beatmaps.length > 0)} className="mt-2 text-xs font-semibold text-[rgb(var(--accent-soft))] hover:text-white">Try again</button>
                   </div>
                 )}
                 {loadingBeatmaps && !beatmaps.length && <div className="py-10 text-center text-sm text-slate-400 animate-pulse">Loading maps…</div>}
@@ -1101,7 +1101,7 @@ export const CollectorBrowser = () => {
                       <span className="mt-0.5 block truncate text-xs text-slate-400">[{map.version}] · {map.creator}</span>
                       <span className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
                         <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-semibold text-slate-200">{map.stars.toFixed(2)}★</span>
-                        <span className="rounded-md border border-[rgba(56,189,248,0.18)] bg-[rgba(56,189,248,0.08)] px-2 py-0.5 font-semibold text-[#bae6fd]">{Math.round(map.bpm)} BPM</span>
+                        <span className="rounded-md border border-[rgb(var(--accent-500)/0.18)] bg-[rgb(var(--accent-500)/0.08)] px-2 py-0.5 font-semibold text-[rgb(var(--accent-soft))]">{Math.round(map.bpm)} BPM</span>
                         {map.status && <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-slate-300">{map.status}</span>}
                       </span>
                     </button>

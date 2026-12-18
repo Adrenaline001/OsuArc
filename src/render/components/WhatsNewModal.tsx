@@ -9,16 +9,15 @@ import PlayCircleOutlineRoundedIcon from "@mui/icons-material/PlayCircleOutlineR
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import { isWhatsNewDismissed, setWhatsNewDismissed } from "../lib/whatsNewSeen";
 
-// Only the headline features that actually shipped in each version. Keep this
-// list short — it is the startup summary, not the full release notes.
+// Headline items only (startup summary). Keep short, clear, no duplicates.
 const items = [
-  { version: "1.2", icon: <PlayCircleOutlineRoundedIcon fontSize="small" />, title: "Song previews on map cards", text: "One play button per card plays the exact song your selected difficulty uses." },
-  { version: "1.2", icon: <GraphicEqRoundedIcon fontSize="small" />, title: "Modern mini player", text: "Compact bottom-right player with play/pause, draggable timeline, volume and close." },
-  { version: "1.2", icon: <HeadphonesRoundedIcon fontSize="small" />, title: "Farm Finder song previews", text: "Preview each farm pick's recommended difficulty before you download or open it." },
-  { version: "1.2", icon: <AutoAwesomeRoundedIcon fontSize="small" />, title: "Similar gameplay maps", text: "Farm Finder can find maps with similar gameplay feel (stars, AR, BPM, length, PP)." },
-  { version: "1.2", icon: <TuneRoundedIcon fontSize="small" />, title: "Accuracy PP fixes", text: "Accuracy % now affects PP filtering and card PP correctly (with real pp-calc when available)." },
-  { version: "1.0", icon: <DesktopWindowsRoundedIcon fontSize="small" />, title: "Choose install location", text: "Windows installer lets you pick where OsuArc is installed." },
+  { version: "1.3", icon: <AutoAwesomeRoundedIcon fontSize="small" />, title: "New color themes", text: "Pick clean themes like Navy Pink and Gorest Green, applied across the whole app." },
+  { version: "1.3", icon: <TuneRoundedIcon fontSize="small" />, title: "Smarter Farm Finder filters", text: "Added length filter plus hidden-map controls (hide/unhide one-by-one or unhide all)." },
+  { version: "1.2", icon: <TuneRoundedIcon fontSize="small" />, title: "Accurate PP & star ratings", text: "Farm Finder uses real pp-calc PP and in-game-like star ratings (including mod-adjusted stars)." },
+  { version: "1.2", icon: <PlayCircleOutlineRoundedIcon fontSize="small" />, title: "Song previews + mini player", text: "Preview the exact difficulty song with seek, volume, and quick controls." },
 ];
+
+const SESSION_KEY = "osuarc-whatsnew-shown-this-session";
 
 export const WhatsNewModal = () => {
   const navigate = useNavigate();
@@ -30,7 +29,12 @@ export const WhatsNewModal = () => {
     window.electron.getVersion().then((v) => {
       if (!active) return;
       setVersion(v);
-      setOpen(!isWhatsNewDismissed(v));
+      const shownThisSession = (() => { try { return window.sessionStorage.getItem(SESSION_KEY) === "1"; } catch { return false; } })();
+      const shouldOpen = !shownThisSession && !isWhatsNewDismissed(v);
+      if (shouldOpen) {
+        try { window.sessionStorage.setItem(SESSION_KEY, "1"); } catch { /* ignore */ }
+      }
+      setOpen(shouldOpen);
     }).catch(() => undefined);
     return () => { active = false; };
   }, []);
@@ -47,7 +51,7 @@ export const WhatsNewModal = () => {
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
       <div className="relative w-full max-w-2xl overflow-hidden rounded-3xl border border-white/10 bg-[#121826]/95 shadow-[0_24px_80px_rgba(0,0,0,.45)]">
-        <div className="pointer-events-none absolute -top-24 right-0 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
+        <div className="pointer-events-none absolute -top-24 right-0 h-56 w-56 rounded-full bg-[#FF3D8B]/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-20 left-0 h-48 w-48 rounded-full bg-pink-400/10 blur-3xl" />
         <div className="relative p-5 sm:p-6">
           <button
@@ -60,21 +64,21 @@ export const WhatsNewModal = () => {
             <CloseRoundedIcon fontSize="small" />
           </button>
 
-          <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-200/80">What's New</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-pink-200/80">What's New</p>
           <h2 className="mt-2 pr-10 text-2xl font-black tracking-tight text-white">New in OsuArc{version ? ` v${version}` : ""}</h2>
           <p className="mt-1 text-sm text-slate-400">Here’s what was added or improved.</p>
 
           <div className="mt-5 max-h-[56vh] space-y-2.5 overflow-y-auto pr-1">
             {items.map((item) => (
               <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-white/6 bg-white/[0.03] px-3.5 py-3">
-                <div className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-300/20 bg-amber-300/10 text-amber-200">
+                <div className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#FF3D8B]/20 bg-[#FF3D8B]/10 text-pink-200">
                   {item.icon}
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-white">{item.title}</p>
-                    <span className="rounded-md border border-pink-300/25 bg-pink-400/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-pink-200">
-                      v{item.version}
+                    <span className={`rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-bold ${(version === item.version || version.startsWith(item.version + ".")) ? "border-pink-300/25 bg-pink-400/10 text-pink-200" : "border-white/10 bg-white/[0.04] text-slate-400"}`}>
+                      {(version === item.version || version.startsWith(item.version + ".")) ? "NEW" : `v${item.version}`}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{item.text}</p>
@@ -87,7 +91,7 @@ export const WhatsNewModal = () => {
             <button
               type="button"
               onClick={() => { close(false); navigate("/whats-new"); }}
-              className="text-xs font-semibold text-amber-200/90 underline decoration-amber-200/30 underline-offset-4 transition hover:text-amber-100"
+              className="text-xs font-semibold text-pink-100/90 underline decoration-[#FF3D8B]/30 underline-offset-4 transition hover:text-pink-100"
             >
               See full details
             </button>
@@ -102,7 +106,7 @@ export const WhatsNewModal = () => {
               <button
                 type="button"
                 onClick={() => close(false)}
-                className="rounded-xl border border-amber-300/30 bg-amber-300/12 px-4 py-2.5 text-[12px] font-bold text-amber-100 transition hover:bg-amber-300/18"
+                className="rounded-xl border border-[#FF3D8B]/30 bg-[#FF3D8B]/12 px-4 py-2.5 text-[12px] font-bold text-pink-100 transition hover:bg-[#FF3D8B]/18"
               >
                 Close
               </button>

@@ -60,7 +60,10 @@ export const MiniPlayer: React.FC = () => {
           ) : songPlayer.paused ? (
             "▶"
           ) : (
-            "❚❚"
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="3" height="14" rx="1" />
+              <rect x="15" y="5" width="3" height="14" rx="1" />
+            </svg>
           )}
         </button>
 
@@ -83,7 +86,7 @@ export const MiniPlayer: React.FC = () => {
             onPointerDown={() => setScrubbing(true)}
             onPointerUp={() => setScrubbing(false)}
             onPointerLeave={() => setScrubbing(false)}
-            className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#f472b6] hover:accent-[#f472b6]"
+            className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 !px-0 accent-[#f472b6] hover:accent-[#f472b6]"
             aria-label="Seek timeline"
           />
           <span className="shrink-0 text-[10px] font-medium tabular-nums text-slate-400">
@@ -92,7 +95,7 @@ export const MiniPlayer: React.FC = () => {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-[11px] leading-none text-slate-400" aria-hidden="true">🔊</span>
+          <span className="text-[11px] leading-none text-slate-400" aria-hidden="true">Vol</span>
           <input
             type="range"
             min="0"
@@ -103,7 +106,7 @@ export const MiniPlayer: React.FC = () => {
               setVolume(v);
               setSongVolume(v);
             }}
-            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#f472b6] hover:accent-[#f472b6]"
+            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/10 !px-0 accent-[#f472b6] hover:accent-[#f472b6]"
             aria-label="Volume"
           />
           <button

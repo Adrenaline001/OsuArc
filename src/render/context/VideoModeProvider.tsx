@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo } from "react";
 import { VideoMode, normalizeVideoMode, normalizeVideoModeMap } from "../../models/api";
 import { useStickyState } from "../hooks/useStickyState";
 
-const DEFAULT_MODE_KEY = "bbd-video-mode";
+const DEFAULT_MODE_KEY = "bbd-video-mode-v2";
 const SET_MODES_KEY = "bbd-video-modes";
 
 type SetModes = Record<string, VideoMode>;
@@ -17,16 +17,16 @@ type VideoModeContextValue = {
 };
 
 const VideoModeContext = createContext<VideoModeContextValue>({
-  defaultMode: "with",
+  defaultMode: "without",
   setDefaultMode: () => undefined,
-  modeForSet: () => "with",
+  modeForSet: () => "without",
   setModeForSet: () => undefined,
   modesForSets: () => ({}),
   setModesForSets: () => undefined,
 });
 
 export const VideoModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [storedDefault, setStoredDefault] = useStickyState<VideoMode>("with", DEFAULT_MODE_KEY);
+  const [storedDefault, setStoredDefault] = useStickyState<VideoMode>("without", DEFAULT_MODE_KEY);
   const [storedSetModes, setStoredSetModes] = useStickyState<SetModes>({}, SET_MODES_KEY);
 
   const defaultMode = normalizeVideoMode(storedDefault);

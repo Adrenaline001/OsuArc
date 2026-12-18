@@ -224,7 +224,7 @@ export const SimpleFilter: React.FC<PropTypes> = ({ tree, updateTree }) => {
 
       <div className="p-5 bg-white/[0.03] rounded-2xl border border-white/10">
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[#041018] text-sm shadow-[0_0_16px_rgba(34,211,238,.25)]">🔍</div>
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[#041018] text-sm shadow-[0_0_16px_rgb(var(--accent-500)/.25)]">🔍</div>
           <div>
             <h3 className="font-semibold text-white">Quick Search</h3>
             <p className="text-xs text-slate-400">Type osu! terms like <code className="bg-white/10 text-cyan-200 px-1.5 py-0.5 rounded">cs&gt;5 ar=8 status=ranked</code></p>
@@ -254,7 +254,7 @@ export const SimpleFilter: React.FC<PropTypes> = ({ tree, updateTree }) => {
                   className={classNames(
                     "flex items-start gap-3 p-3 rounded-xl border text-left transition-all duration-200",
                     active
-                      ? "bg-cyan-400/10 border-cyan-400/25 shadow-[0_0_20px_rgba(34,211,238,.06)]"
+                      ? "bg-cyan-400/10 border-cyan-400/25 shadow-[0_0_20px_rgb(var(--accent-500)/.06)]"
                       : "bg-white/[0.02] border-white/10 hover:border-cyan-400/20 hover:bg-white/[0.04]"
                   )}
                   onClick={() => setSection(item)}

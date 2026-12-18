@@ -70,7 +70,7 @@ const App = () => {
             </Routes>
           </div>
         </main>
-        <ToastContainer autoClose={3000} position="top-right" theme={settings.darkMode ? 'dark' : 'light'} />
+        <ToastContainer autoClose={3000} position="top-right" theme="dark" />
       </div>
     </HashRouter>
   );

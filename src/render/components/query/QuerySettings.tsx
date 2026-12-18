@@ -66,7 +66,7 @@ export const QuerySettings = ({ limit, updateLimit, order, updateOrder }: PropTy
             aria-label="Enable query limit"
             onChange={(enabled) => enable(enabled)}
             checked={limit !== undefined}
-            onColor="#22d3ee"
+            onColor="rgb(var(--accent-500))"
             offColor="#334155"
             uncheckedIcon={false}
             checkedIcon={false}

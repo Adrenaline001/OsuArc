@@ -254,7 +254,7 @@ const SkinScreenshotImage: React.FC<{ checksum: string; size: SkinImageSize; cla
 
   if (!src) {
     return (
-      <div className={`flex items-center justify-center bg-gradient-to-br from-cyan-950/70 to-slate-900 text-cyan-200/30 ${className || ""}`}>
+      <div className={`flex items-center justify-center bg-gradient-to-br from-cyan-950/70 to-slate-900 text-pink-100/30 ${className || ""}`}>
         <ImageIcon />
       </div>
     );
@@ -288,7 +288,7 @@ const SkinCardImage: React.FC<{ skin: SkinSearchItem }> = ({ skin }) => {
 
   if (!src) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-cyan-950/70 to-slate-900 text-cyan-200/30">
+      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-cyan-950/70 to-slate-900 text-pink-100/30">
         <ImageIcon />
       </div>
     );
@@ -1024,7 +1024,7 @@ export const SkinsBrowser = () => {
       {error && (
         <div role="alert" className="glass-panel rounded-2xl border border-[rgba(248,113,113,0.2)] bg-[rgba(239,68,68,0.06)] p-4 text-sm text-[#fecaca]">
           {error}
-          <button type="button" onClick={() => void runSearch(query, sort)} className="ml-3 text-xs font-semibold text-[#a5f3fc] hover:text-white">Try again</button>
+          <button type="button" onClick={() => void runSearch(query, sort)} className="ml-3 text-xs font-semibold text-[#FF9CC2] hover:text-white">Try again</button>
         </div>
       )}
 
@@ -1101,19 +1101,19 @@ export const SkinsBrowser = () => {
                   <div className="relative h-36 overflow-hidden bg-slate-900">
                     <SkinCardImage skin={skin} />
                     <span className="absolute left-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white">#{skin.id}</span>
-                    {skin.version && <span className="absolute right-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-[#a5f3fc]">v<HighlightedText text={skin.version} query={query} /></span>}
+                    {skin.version && <span className="absolute right-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-[#FF9CC2]">v<HighlightedText text={skin.version} query={query} /></span>}
                     {ownership.status === "owned" && (
                       <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-emerald-400/25 bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-100">
                         <CheckCircleOutlineIcon fontSize="inherit" /> OWNED
                       </span>
                     )}
                     {ownership.status === "partial" && (
-                      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-100">
+                      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-[#FF3D8B]/25 bg-[#FF3D8B]/15 px-2 py-0.5 text-[10px] font-bold text-pink-100">
                         PARTIAL {ownership.owned}/{ownership.total}
                       </span>
                     )}
                     {ownership.status === "installed" && (
-                      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-[rgba(103,232,249,0.28)] bg-[rgba(8,145,178,0.18)] px-2 py-0.5 text-[10px] font-bold text-[#a5f3fc]">
+                      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-[rgb(var(--accent-500)/0.28)] bg-[rgb(var(--accent-500)/0.18)] px-2 py-0.5 text-[10px] font-bold text-[#FF9CC2]">
                         IN OSU!
                       </span>
                     )}
@@ -1122,7 +1122,7 @@ export const SkinsBrowser = () => {
                     <div className="flex items-center gap-2">
                       <p className="min-w-0 truncate text-sm font-semibold text-white" title={skin.name}><HighlightedText text={skin.name} query={query} /></p>
                       {activeSkin && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[rgba(103,232,249,0.28)] bg-[rgba(8,145,178,0.18)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#a5f3fc]">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[rgb(var(--accent-500)/0.28)] bg-[rgb(var(--accent-500)/0.18)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#FF9CC2]">
                           <PlayArrowIcon fontSize="inherit" /> Active
                         </span>
                       )}
@@ -1137,7 +1137,7 @@ export const SkinsBrowser = () => {
                         </span>
                       ))}
                       {skinKeys(skin).slice(0, 6).map((key) => (
-                        <span key={key} className="rounded-md border border-[rgba(103,232,249,0.18)] bg-[rgba(34,211,238,0.09)] px-2 py-0.5 text-[10px] font-semibold text-[#a5f3fc]">{key}K</span>
+                        <span key={key} className="rounded-md border border-[rgb(var(--accent-500)/0.18)] bg-[rgb(var(--accent-500)/0.09)] px-2 py-0.5 text-[10px] font-semibold text-[#FF9CC2]">{key}K</span>
                       ))}
                     </div>
                     <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-500">
@@ -1241,7 +1241,7 @@ export const SkinsBrowser = () => {
                   ) : "Select a skin"}
                 </h2>
                 {detail && isActiveSkin(detail) && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[rgba(103,232,249,0.28)] bg-[rgba(8,145,178,0.18)] px-2 py-0.5 text-[9px] font-bold uppercase text-[#a5f3fc]">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[rgb(var(--accent-500)/0.28)] bg-[rgb(var(--accent-500)/0.18)] px-2 py-0.5 text-[9px] font-bold uppercase text-[#FF9CC2]">
                     <PlayArrowIcon fontSize="inherit" /> Active in osu!
                   </span>
                 )}
@@ -1332,7 +1332,7 @@ export const SkinsBrowser = () => {
                   detailOwnership?.status === "owned"
                     ? "border-[rgba(110,231,183,0.22)] bg-[rgba(16,185,129,0.1)] text-[#a7f3d0]"
                     : detailOwnership?.status === "partial" || detailOwnership?.status === "installed"
-                      ? "border-[rgba(252,211,77,0.22)] bg-[rgba(245,158,11,0.1)] text-[#fde68a]"
+                      ? "border-[rgba(255,61,139,0.22)] bg-[rgba(255,61,139,0.1)] text-[#FFB7D2]"
                       : "border-white/10 bg-white/[0.03] text-slate-300"
                 }`}>
                   <CheckCircleOutlineIcon fontSize="inherit" />
@@ -1348,7 +1348,7 @@ export const SkinsBrowser = () => {
                   <span key={mode} className="rounded-md border border-[rgba(167,139,250,0.18)] bg-[rgba(139,92,246,0.1)] px-2 py-1 font-semibold text-[#ddd6fe]">{modeLabels[mode] || `Mode ${mode}`}</span>
                 ))}
                 {skinKeys(detail).map((key) => (
-                  <span key={key} className="rounded-md border border-[rgba(103,232,249,0.18)] bg-[rgba(34,211,238,0.09)] px-2 py-1 font-semibold text-[#a5f3fc]">{key}K</span>
+                  <span key={key} className="rounded-md border border-[rgb(var(--accent-500)/0.18)] bg-[rgb(var(--accent-500)/0.09)] px-2 py-1 font-semibold text-[#FF9CC2]">{key}K</span>
                 ))}
                 <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-slate-300">↓ {formatNumber(detail.stats?.downloads)} downloads</span>
                 <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-slate-300">♥ {formatNumber(detail.stats?.likes)} likes</span>

@@ -30,7 +30,7 @@ export const FARM_TYPE_OPTIONS = [
 ] as const;
 
 export type FarmTypeId = (typeof FARM_TYPE_OPTIONS)[number]["id"];
-export type FarmSort = "random" | "fit" | "pp" | "ppPerMin" | "newest";
+export type FarmSort = "random" | "fit" | "pp" | "newest";
 export type FarmMapSource = "all" | "owned" | "missing";
 
 export interface FarmDifficulty {
@@ -292,6 +292,8 @@ export interface FarmRecommendOptions {
   maxBpm: number | null;
   minStars: number | null;
   maxStars: number | null;
+  minLength?: number | null;
+  maxLength?: number | null;
   modAdjusted: boolean;
   sort: FarmSort;
   randomSeed?: number;
@@ -311,6 +313,8 @@ export interface SimilarFarmOptions {
   maxBpm: number | null;
   minStars: number | null;
   maxStars: number | null;
+  minLength?: number | null;
+  maxLength?: number | null;
   modAdjusted: boolean;
   limit?: number;
 }
@@ -362,6 +366,7 @@ export const recommendSimilarFarmSets = (options: SimilarFarmOptions): SimilarFa
     if (!inRange(stats.bpm, options.minBpm, options.maxBpm)) continue;
     if (!stats.isEstimated && !inRange(stats.stars, options.minStars, options.maxStars)) continue;
     if (stats.isEstimated && !inRange(difficulty.stars, options.minStars, options.maxStars)) continue;
+    if (!inRange(stats.length, options.minLength ?? null, options.maxLength ?? null)) continue;
     if (options.types.length && !options.types.some((id) => matchesFarmType(set, id))) continue;
 
     const ppPerMin = pp / Math.max(1, stats.length / 60);
@@ -432,9 +437,12 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
     const typeMatched = !selectedTypes.size || options.types.some((id) => matchesFarmType(set, id));
 
     // PP range can match 100% PP or PP at selected accuracy.
+    // Index/estimated PP can be off, so keep tolerance here; UI exact pp-calc post-filter removes real out-of-range maps.
     const ppForFilter = options.useAccuracyForRange === false ? (ppRaw as number) : pp;
-
-    if (!inRange(ppForFilter, options.minPp, options.maxPp)) continue;
+    const tol = Math.max(10, (ppRaw as number) * 0.1);
+    const minPp = options.minPp !== null ? (options.minPp as number) - tol : null;
+    const maxPp = options.maxPp !== null ? (options.maxPp as number) + tol : null;
+    if (!inRange(ppForFilter, minPp, maxPp)) continue;
 
     const stats = options.modAdjusted
       ? adjustedStats(difficulty, options.mod)
@@ -445,6 +453,7 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
     // Star rating adjustments are approximate; only filter by stars when using base stats.
     if (!stats.isEstimated && !inRange(stats.stars, options.minStars, options.maxStars)) continue;
     if (stats.isEstimated && !inRange(difficulty.stars, options.minStars, options.maxStars)) continue;
+    if (!inRange(stats.length, options.minLength ?? null, options.maxLength ?? null)) continue;
 
     // Store raw 100% PP in the recommendation so the UI can apply accuracy once
     // (avoid double-multiplying acc on the card).
@@ -492,7 +501,6 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
   const comparators: Record<Exclude<FarmSort, "random">, (a: Rec, b: Rec) => number> = {
     fit: (a, b) => b.fit - a.fit || b.ppPerMin - a.ppPerMin,
     pp: (a, b) => b.pp - a.pp,
-    ppPerMin: (a, b) => b.ppPerMin - a.ppPerMin,
     newest: (a, b) => b.set.approvedDate - a.set.approvedDate,
   };
   const cmp = comparators[options.sort] || comparators.fit;
@@ -500,6 +508,7 @@ export const recommendFarmSets = (options: FarmRecommendOptions): FarmRecommenda
   if (selectedTypes.size) unmatched.sort(cmp);
   return strip([...matched, ...unmatched]);
 };
+
 
 
 

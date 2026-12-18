@@ -1,6 +1,6 @@
 import { debounce } from 'lodash';
 import React, {
-  useState, createContext, useEffect, PropsWithChildren, useContext,
+  useState, createContext, useEffect, PropsWithChildren, useContext, useRef,
 } from 'react';
 
 export type AccentColor = "blue" | "pink" | "green" | "purple" | "orange" | "cyan" | "rose";
@@ -16,7 +16,13 @@ export type UiStyle =
   | "mono"
   | "contrast"
   | "minimal"
-  | "default";
+  | "default"
+  | "navy-pink"
+  | "gorest-green"
+  | "oat-milk"
+  | "ocean-mist"
+  | "sunset-clay"
+  | "lavender-night";
 export type FontScale = "sm" | "md" | "lg";
 
 interface UiPreferences {
@@ -24,6 +30,7 @@ interface UiPreferences {
   uiStyle: UiStyle;
   compactMode: boolean;
   animations: boolean;
+  mouseSpotlight: boolean;
   fontScale: FontScale;
   sharpCorners: boolean;
   showCollectorSkins: boolean;
@@ -32,7 +39,6 @@ interface UiPreferences {
 export type OsuClientMode = "stable" | "lazer";
 
 interface SettingsObject {
-  darkMode: boolean;
   path: string;
   stablePath: string;
   lazerPath: string;
@@ -53,7 +59,6 @@ interface SettingsObject {
 export interface Settings {
   settings: SettingsObject
 
-  toggleDarkMode: (on?: boolean) => void
   setPath: (path: string) => void;
   setStablePath: (path: string) => Promise<void>;
   setLazerPath: (path: string) => Promise<void>;
@@ -66,6 +71,7 @@ export interface Settings {
   setUiStyle: (style: UiStyle) => void;
   setCompactMode: (enabled: boolean) => void;
   setAnimations: (enabled: boolean) => void;
+  setMouseSpotlight: (enabled: boolean) => void;
   setFontScale: (scale: FontScale) => void;
   setSharpCorners: (enabled: boolean) => void;
   setShowCollectorSkins: (enabled: boolean) => void;
@@ -76,10 +82,11 @@ export interface Settings {
 }
 
 const defaultUi: UiPreferences = {
-  accent: "cyan",
-  uiStyle: "neon",
+  accent: "pink",
+  uiStyle: "navy-pink",
   compactMode: false,
   animations: true,
+  mouseSpotlight: true,
   fontScale: "md",
   sharpCorners: false,
   showCollectorSkins: false,
@@ -98,10 +105,26 @@ const loadUiPreferences = (): UiPreferences => {
   }
 };
 
+const themeDefaults: Record<string, { accent: AccentColor; uiStyle: UiStyle }> = {
+  "navy-pink": { accent: "pink", uiStyle: "navy-pink" },
+  "gorest-green": { accent: "purple", uiStyle: "gorest-green" },
+  "oat-milk": { accent: "green", uiStyle: "oat-milk" },
+  "ocean-mist": { accent: "cyan", uiStyle: "ocean-mist" },
+  "sunset-clay": { accent: "orange", uiStyle: "sunset-clay" },
+  "lavender-night": { accent: "purple", uiStyle: "lavender-night" },
+};
+
+const resolveTheme = (ui: UiPreferences) => {
+  const t = themeDefaults[ui.uiStyle];
+  return t || themeDefaults["navy-pink"];
+};
+
 const applyUiPreferences = (ui: UiPreferences) => {
   const root = document.documentElement;
-  root.dataset.accent = ui.accent;
-  root.dataset.uiStyle = ui.uiStyle;
+  const theme = resolveTheme(ui);
+  // Brand themes only; migrate unknown/old themes to Navy Pink.
+  root.dataset.accent = theme.accent;
+  root.dataset.uiStyle = theme.uiStyle;
   root.dataset.font = ui.fontScale;
   root.classList.toggle("compact-ui", ui.compactMode);
   root.classList.toggle("reduce-motion", !ui.animations);
@@ -110,7 +133,6 @@ const applyUiPreferences = (ui: UiPreferences) => {
 
 const defaultContext: Settings = {
   settings: {
-    darkMode: true,
     path: "",
     stablePath: "",
     lazerPath: "",
@@ -128,7 +150,6 @@ const defaultContext: Settings = {
     ui: defaultUi,
   },
 
-  toggleDarkMode: () => null,
   setPath: () => null,
   setStablePath: async () => {},
   setLazerPath: async () => {},
@@ -141,6 +162,7 @@ const defaultContext: Settings = {
   setUiStyle: () => null,
   setCompactMode: () => null,
   setAnimations: () => null,
+  setMouseSpotlight: () => null,
   setFontScale: () => null,
   setSharpCorners: () => null,
   setShowCollectorSkins: () => null,
@@ -150,12 +172,60 @@ const defaultContext: Settings = {
   logoutOsuAccount: async () => {},
 };
 
+const MouseSpotlight: React.FC = () => {
+  const spotlightRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const spotlight = spotlightRef.current;
+    if (!spotlight) return;
+
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    const updatePosition = () => {
+      frame = 0;
+      spotlight.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+      spotlight.classList.add("mouse-spotlight-active");
+    };
+    const handleMouseMove = (event: MouseEvent) => {
+      x = event.clientX;
+      y = event.clientY;
+      if (!frame) frame = window.requestAnimationFrame(updatePosition);
+    };
+    const deactivate = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      spotlight.classList.remove("mouse-spotlight-active");
+    };
+    const handlePointerOut = (event: PointerEvent) => {
+      if (event.relatedTarget === null) deactivate();
+    };
+
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("blur", deactivate);
+    document.addEventListener("pointerout", handlePointerOut);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("blur", deactivate);
+      document.removeEventListener("pointerout", handlePointerOut);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return <div ref={spotlightRef} className="mouse-spotlight" aria-hidden="true" />;
+};
+
 export const SettingsContext = createContext<Settings>(defaultContext);
 
 const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
-  const [settings, setSettings] = useState(() => ({ ...defaultContext.settings, ui: loadUiPreferences() }))
+  const [settings, setSettings] = useState(() => {
+    const ui = { ...loadUiPreferences() };
+    const theme = resolveTheme(ui);
+    return { ...defaultContext.settings, ui: { ...ui, accent: theme.accent, uiStyle: theme.uiStyle } };
+  })
 
   useEffect(() => {
+    document.documentElement.classList.add("dark");
     applyUiPreferences(settings.ui);
   }, [settings.ui]);
 
@@ -164,7 +234,6 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
     setSettings(prev => {
       const next = {
         ...prev,
-        darkMode: res.darkMode as boolean ?? true,
         path: res.path as string ?? "",
         stablePath: res.stablePath as string ?? "",
         lazerPath: res.lazerPath as string ?? "",
@@ -180,7 +249,6 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         osuApiKey: res.osuApiKey as string ?? "",
         osuUsername: res.osuUsername as string ?? "",
       };
-      document.documentElement.classList.toggle('dark', next.darkMode);
       return next;
     })
   };
@@ -188,14 +256,6 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
   useEffect(() => {
     loadSettings();
   }, []);
-
-  const toggleDarkMode = (on?: boolean) => {
-    let newValue = !settings.darkMode
-    if (on !== undefined) newValue = on
-    document.documentElement.classList.toggle('dark', newValue)
-    window.electron.setSetting("darkMode", newValue)
-    setSettings(prev => ({ ...prev, darkMode: newValue }))
-  };
 
   const applyPathResult = (prev: any, result: any, fallbackPath?: string) => {
     const [validPath, beatmapSetCount, resolvedPath] = result || [false, 0, ""];
@@ -293,7 +353,6 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
     <SettingsContext.Provider
       value={{
         settings,
-        toggleDarkMode,
         setPath: handleSetPath,
         setStablePath: handleSetStablePath,
         setLazerPath: handleSetLazerPath,
@@ -306,6 +365,7 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         setUiStyle: (uiStyle) => updateUi({ uiStyle }),
         setCompactMode: (compactMode) => updateUi({ compactMode }),
         setAnimations: (animations) => updateUi({ animations }),
+        setMouseSpotlight: (mouseSpotlight) => updateUi({ mouseSpotlight }),
         setFontScale: (fontScale) => updateUi({ fontScale }),
         setSharpCorners: (sharpCorners) => updateUi({ sharpCorners }),
         setShowCollectorSkins: (showCollectorSkins) => updateUi({ showCollectorSkins }),
@@ -315,6 +375,7 @@ const SettingsProvider: React.FC<PropsWithChildren<any>> = ({ children }) => {
         logoutOsuAccount: handleLogoutOsuAccount,
       }}
     >
+      {settings.ui.mouseSpotlight && <MouseSpotlight />}
       {children}
     </SettingsContext.Provider>
   );

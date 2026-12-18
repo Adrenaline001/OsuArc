@@ -9,45 +9,65 @@ export interface ChangeLogItem {
 
 export const changeLog: ChangeLogItem[] = [
   {
+    version: "1.3",
+    date: Date.parse("2026-12-18T00:00:00Z"),
+    changes: [
+      {
+        title: "New color themes",
+        changes: [
+          "Added clean app themes (including Navy Pink and Gorest Green) that apply across the whole app.",
+          "Updated the look for a more consistent, readable UI.",
+        ],
+      },
+      {
+        title: "Farm Finder improvements",
+        changes: [
+          "Added a Length (seconds) filter in Fine tune.",
+          "Added hidden-map controls: hide maps, show hidden maps, unhide one-by-one, or unhide all.",
+        ],
+      },
+      {
+        title: "Quality and reliability",
+        changes: [
+          "General UI polish and fixes across the app.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.2",
     date: Date.parse("2026-12-13T00:00:00Z"),
     changes: [
       {
-        title: "Song previews on map cards",
+        title: "Farm Finder: accurate PP & stars",
         changes: [
-          "Every Map Search card has one pink play/pause button that plays the full song used by the selected difficulty, with a spinner while it loads.",
-          "Multi-song map packs now preview and download the exact track each difficulty uses — switch difficulty and the song (and card artwork) follow it.",
-          "Previews start fast: picking a difficulty warms that track in the background and hovering the play button preloads it.",
-          "Changing difficulty stops the current song, so each difficulty previews as its own track.",
+          "Farm Finder card PP now uses real pp-calc values instead of stale farm-index PP (fixes wrong PP numbers).",
+          "PP min/max filtering uses exact PP values when available, so out-of-range maps are removed correctly.",
+          "Star rating now matches in-game more closely: official difficulty rating for NM/HD/FL, and pp-calc mod-adjusted stars for star-changing mods (DT/HR/EZ/HT).",
+          "Farm Finder card stats show Plays for more useful farming context.",
         ],
       },
       {
-        title: "Modern mini player",
+        title: "Song previews + mini player",
         changes: [
-          "New compact player fixed to the bottom-right with play/pause, a draggable seek timeline with time labels, full-range volume, and close (✕ stops the song).",
-          "The mini player is shared by Map Search and Farm Finder, and keeps playing while you move between pages.",
+          "Map Search and Farm Finder cards can play the exact song used by the selected/recommended difficulty.",
+          "Shared mini player with play/pause, draggable seek, volume, and close (keeps playing across pages).",
+          "Previews warm in the background / on hover for faster playback start.",
         ],
       },
       {
-        title: "Farm Finder: song previews & similar maps",
+        title: "Farm Finder improvements",
         changes: [
-          "Farm Finder cards now have the same one-button song preview, playing the recommended difficulty's exact song (hover to prefetch).",
-          "New Similar button finds maps with similar gameplay feel (stars, AR, BPM, length, PP) from the local farm index, with a Clear similar action.",
+          "Find similar gameplay maps from a farm card (stars/AR/BPM/length/PP feel).",
+          "AR / BPM / Stars fine tune is always visible (no hidden advanced toggle).",
+          "Bottom pagination added and Prev/Next/page scrolls back up to the map results.",
+          "Hidden maps list includes per-map unhide controls and unhide all.",
         ],
       },
       {
-        title: "Farm Finder: accuracy PP fixes",
+        title: "More reliable Open in osu!",
         changes: [
-          "Accuracy % affects PP filtering/sorting and card PP correctly (no more double-applied accuracy).",
-          "A checkbox chooses whether the PP range matches 100% PP or PP at the selected accuracy.",
-          "Card PP shows the 100% PP as the main value, with the accuracy-adjusted PP below it when accuracy is under 100%.",
-          "Fixed DT/HT AR display and garbled farm-type labels/icons.",
-        ],
-      },
-      {
-        title: "What's New refresh",
-        changes: [
-          "The What's New popup and page now list only the headline features that work, each tagged with the release it shipped in.",
+          "Hardened the exact-difficulty replay selection flow to reduce getting stuck on replay/results (D score) screens.",
         ],
       },
     ],

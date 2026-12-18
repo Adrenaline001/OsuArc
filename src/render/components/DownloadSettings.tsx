@@ -47,7 +47,7 @@ export const DownloadSettings = ({ result, selectedSetIds = [], videoMode = "wit
     <div className="flex flex-col gap-6">
       <div className="p-5 rounded-2xl border border-cyan-400/15 bg-gradient-to-r from-cyan-500/10 to-blue-500/5">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[#041018] shadow-[0_0_16px_rgba(34,211,238,.25)]">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[#041018] shadow-[0_0_16px_rgb(var(--accent-500)/.25)]">
             <span className="text-lg">📥</span>
           </div>
           <div>
@@ -79,7 +79,7 @@ export const DownloadSettings = ({ result, selectedSetIds = [], videoMode = "wit
             <div className="text-sm font-medium text-slate-200">Force Download All Maps</div>
             <div className="text-xs text-slate-500">Re-download maps you already have</div>
           </div>
-          <Switch aria-label="Force download all maps" checked={force} onChange={(e) => setForce(e)} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={22} width={44} handleDiameter={16} />
+          <Switch aria-label="Force download all maps" checked={force} onChange={(e) => setForce(e)} onColor="rgb(var(--accent-500))" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={22} width={44} handleDiameter={16} />
         </label>
         <label className={`flex items-center gap-3 p-4 rounded-xl bg-white/[0.03] border border-white/10 transition-colors ${hasSelection ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:bg-white/[0.05]"}`}>
           <div className="flex-1">
@@ -88,7 +88,7 @@ export const DownloadSettings = ({ result, selectedSetIds = [], videoMode = "wit
               {hasSelection ? "Only available when downloading the full search result" : "Generate an osu! collection from these results"}
             </div>
           </div>
-          <Switch aria-label="Create an osu! collection" checked={collection && !hasSelection} onChange={(e) => !hasSelection && setCollection(e)} disabled={hasSelection} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={22} width={44} handleDiameter={16} />
+          <Switch aria-label="Create an osu! collection" checked={collection && !hasSelection} onChange={(e) => !hasSelection && setCollection(e)} disabled={hasSelection} onColor="rgb(var(--accent-500))" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={22} width={44} handleDiameter={16} />
         </label>
         {collection && !hasSelection && (
           <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 ml-0 sm:ml-4">

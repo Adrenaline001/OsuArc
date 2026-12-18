@@ -105,8 +105,13 @@ export const handleGetBeatmapPp = (setIds: number[], mods = "NM") =>
 export const handleGetBeatmapPpAll = (beatmapIds: number[], force = false) =>
   ipcRenderer.invoke("get-beatmap-pp-all", beatmapIds, force) as Promise<Record<string, Record<string, BeatmapExactPpInfo>>>;
 
+export interface BeatmapCalcInfo {
+  pp: number | null;
+  stars: number | null;
+}
+
 export const handleGetAccuracyPp = (beatmapId: number, accuracy: number, mods = "NM") =>
-  ipcRenderer.invoke("get-accuracy-pp", beatmapId, accuracy, mods) as Promise<number | null>;
+  ipcRenderer.invoke("get-accuracy-pp", beatmapId, accuracy, mods) as Promise<number | BeatmapCalcInfo | null>;
 
 export const handleGetOsuHomeMaps = () => ipcRenderer.invoke("get-osu-home-maps") as Promise<{
   popular: OsuHomeBeatmap[];
@@ -117,6 +122,18 @@ export const handleGetOsuHomeMaps = () => ipcRenderer.invoke("get-osu-home-maps"
 export const handleGetOsuProfile = async (force = false, mode = 0): Promise<import("../app/ipc/osuProfile").OsuProfileResult> => {
   try {
     return await ipcRenderer.invoke("get-osu-profile", force, mode);
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "") };
+  }
+};
+
+export const handleGetBeatmapPlayRanks = async (
+  beatmapIds: number[],
+  mode = 0,
+): Promise<import("../app/ipc/osuProfile").BeatmapPlayRanksResult> => {
+  try {
+    return await ipcRenderer.invoke("get-beatmap-play-ranks", beatmapIds, mode);
   } catch (error) {
     const raw = error instanceof Error ? error.message : String(error);
     return { ok: false, error: raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "") };

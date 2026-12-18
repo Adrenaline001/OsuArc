@@ -22,10 +22,10 @@ export const VideoModePicker: React.FC<PropTypes> = ({
 }) => (
   <div
     data-video-mode-picker
-    className={`inline-flex flex-wrap items-center ${large ? "gap-3 px-4 py-3" : "gap-2 px-2.5 py-2"} rounded-xl border ${large ? "border-pink-400/45 bg-pink-500/[0.12]" : "border-pink-400/30 bg-pink-500/[0.08]"} shadow-[inset_0_1px_0_rgba(255,255,255,.05)] ${className}`}
+    className={`inline-flex flex-wrap items-center ${large ? "gap-3 px-4 py-3" : compact ? "video-mode-picker--compact gap-2.5 px-3 py-2" : "gap-2 px-2.5 py-2"} rounded-xl border ${large ? "border-pink-400/45 bg-pink-500/[0.12]" : "border-pink-400/30 bg-pink-500/[0.08]"} shadow-[inset_0_1px_0_rgba(255,255,255,.05)] ${className}`}
     title="Choose whether downloaded map archives include video files"
   >
-    <span className={`flex items-center gap-1.5 font-mono font-bold uppercase tracking-[0.14em] text-pink-200 ${large ? "text-[13px]" : "text-[10px]"}`}>
+    <span className={`flex items-center gap-1.5 font-mono font-bold uppercase tracking-[0.14em] ${compact ? "text-[11px] text-[var(--brand-white)]" : "text-pink-200"} ${large ? "text-[13px]" : compact ? "" : "text-[10px]"}`}>
       <span aria-hidden="true">🎬</span>
       {compact ? "Video" : "Map video"}
     </span>
@@ -36,7 +36,7 @@ export const VideoModePicker: React.FC<PropTypes> = ({
         aria-pressed={value === "with"}
         aria-label="Download maps with video"
         title="Download maps with video files"
-        className={`${chipClass(value === "with")} ${large ? "!px-4 !py-2 !text-xs" : "!px-2.5 !py-1 !text-[10px]"}`}
+        className={`${chipClass(value === "with")} ${large ? "!px-4 !py-2 !text-xs" : compact ? "!px-3 !py-1.5 !text-xs" : "!px-2.5 !py-1 !text-[10px]"}`}
       >
         {compact ? "Keep" : "Keep video"}
       </button>
@@ -46,7 +46,7 @@ export const VideoModePicker: React.FC<PropTypes> = ({
         aria-pressed={value === "without"}
         aria-label="Download maps without video"
         title="Download maps without video files"
-        className={`${chipClass(value === "without")} ${large ? "!px-4 !py-2 !text-xs" : "!px-2.5 !py-1 !text-[10px]"}`}
+        className={`${chipClass(value === "without")} ${large ? "!px-4 !py-2 !text-xs" : compact ? "!px-3 !py-1.5 !text-xs" : "!px-2.5 !py-1 !text-[10px]"}`}
       >
         {compact ? "Skip" : "Skip video"}
       </button>

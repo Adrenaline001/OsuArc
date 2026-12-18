@@ -10,7 +10,7 @@ import { RuleType } from "../../models/rules";
 import { BeatmapDetails, DownloadDetails, QueryOrder } from "../../models/api";
 import { useStickyState } from "../hooks/useStickyState";
 import { DownloadSettings } from "../components/DownloadSettings";
-import { useVideoMode, useVideoModes, VideoModeCardControl } from "../components/VideoModePicker";
+import { useVideoMode, useVideoModes, VideoModeCardControl, VideoModePicker } from "../components/VideoModePicker";
 import { useBeatmapSetVideos } from "../hooks/useBeatmapSetVideos";
 import { InvalidPath } from "../components/InvalidPath";
 import { MiniPlayer } from "../components/MiniPlayer";
@@ -18,6 +18,7 @@ import { IconFrame, labelClass, sectionClass } from "../components/util/ModernUI
 import { useSettings } from "../context/SettingsProvider";
 import { playSongAudio, prefetchSongAudio, stopSong, setSongRepeat, setSongVolume, getSongVolume, useSongPlayer } from "../lib/songPlayer";
 import type { SetSongEntry } from "../../bridges/system";
+import type { OsuProfile, OsuProfileScore } from "../../app/ipc/osuProfile";
 
 type Status = "any" | "ranked" | "qualified" | "loved" | "pending" | "wip" | "graveyard";
 
@@ -94,6 +95,7 @@ const openInOsuClient = async (setId: number, beatmapId?: number, version?: stri
   }
 };
 const fallbackCover = (setId: number) => `https://b.ppy.sh/thumb/${setId}l.jpg`;
+const LEGACY_KEY_PATTERN = /^[a-f0-9]{40}$/i;
 const statusName = (v: string | number | undefined) => {
   const n = Number(v);
   if (n === 1) return "ranked";
@@ -108,13 +110,53 @@ const statusName = (v: string | number | undefined) => {
 
 const statusPill = (active: boolean) =>
   active
-    ? "bg-emerald-500 text-[#041018] border-emerald-500 shadow-[0_0_16px_rgba(16,185,129,.35)]"
+    ? "bg-emerald-500 text-[#1A1030] border-emerald-500 shadow-[0_0_16px_rgba(16,185,129,.35)]"
     : "text-slate-400 border-white/10 bg-white/[0.02] hover:border-white/20";
 const sortPill = (active: boolean) =>
   active
-    ? "bg-gradient-to-r from-pink-500 to-purple-600 text-white border-transparent shadow-[0_0_16px_rgba(255,107,157,.35)]"
+    ? "bg-gradient-to-r from-[rgb(var(--accent-500))] to-[rgb(var(--accent-700))] text-white border-transparent shadow-[0_0_16px_rgb(var(--accent-500)/0.35)]"
     : "text-slate-400 border-white/10 bg-white/[0.02] hover:border-white/20 hover:text-white";
 const plainPill = "px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold transition-all border";
+
+// osu! stores hidden-complete grades as XH/SH, but the rank names people use
+// are SS/S. Show the familiar names on cards.
+const displayRank = (rank: string) => {
+  const r = String(rank || "").toUpperCase();
+  if (r.startsWith("X")) return "SS";
+  if (r.startsWith("SH")) return "S";
+  return r;
+};
+
+// Rank badge uses the same quiet pill language as the existing osu!/status
+// badges on a card cover. The grade is carried by a small colored dot so the
+// text stays bright and readable against the dark pill.
+const rankDotColor = (rank: string) => {
+  const r = String(rank || "").toUpperCase();
+  if (r.startsWith("X") || r.startsWith("SH") || r.startsWith("S")) return "#f472b6";
+  if (r === "A") return "#34d399";
+  if (r === "B") return "#38bdf8";
+  if (r === "C") return "#FF6FA8";
+  if (r === "D") return "#fb7185";
+  return "#cbd5e1";
+};
+
+// Inline styles bypass the app-wide theme CSS that remaps Tailwind text/border
+// classes, so the grade keeps its own color on every card.
+const rankRgb = (rank: string) => {
+  const hex = rankDotColor(rank).slice(1);
+  const value = parseInt(hex, 16);
+  return `${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}`;
+};
+
+// Compact label for the mods used on the score (NC/PF replace DT/SD).
+const displayMods = (mods: string[] | undefined) => {
+  const available = new Set(mods || []);
+  if (available.has("NC")) available.delete("DT");
+  if (available.has("PF")) available.delete("SD");
+  return ["NF", "EZ", "TD", "HD", "HR", "SD", "DT", "NC", "RX", "HT", "FL", "AT", "SO", "AP", "PF"]
+    .filter((mod) => available.has(mod))
+    .join("") || "NM";
+};
 
 // Farm finder keeps its original 13 combos; the card chips show every real
 // Hinamizawa combo, including HT/FL mixes the user can pick directly.
@@ -231,6 +273,9 @@ type SearchFilters = {
 const filtersKeyOf = (f: SearchFilters) => JSON.stringify(f);
 
 const currentStoredFiltersKey = (farm = false) =>
+  // Must match the shape makeFiltersKey({ hideOwned, farmTab }) writes when a
+  // search runs. The old version omitted farmTab entirely, so a saved Map Search
+  // never matched on restart and the whole catalog was fetched again.
   filtersKeyOf({
     searchText: readSticky("home-search-text", ""),
     status: readSticky<Status>("home-search-status", "any"),
@@ -245,13 +290,7 @@ const currentStoredFiltersKey = (farm = false) =>
     farmMod: readSticky<Mod>("home-search-farm-mod", "HDDT"),
     farmPp: readSticky(farmPpKey(farm), ""),
     hideOwned: readSticky("home-search-hide-owned", false),
-    ...(farm
-      ? {
-          farmTab: true,
-          farmPpMax: readSticky(farmPpMaxKey(farm), ""),
-          farmModAdjusted: readSticky("home-search-farm-mod-adjusted", false),
-        }
-      : {}),
+    farmTab: farm,
   });
 
 const loadSearchCache = (farm = false): CachedSearch | null => {
@@ -332,7 +371,7 @@ const fetchPpDirect = async (ids: number[], mod: string, signal?: AbortSignal): 
 
 const modChipStyle = (selected: boolean) =>
   selected
-    ? "border-amber-300/60 bg-gradient-to-b from-amber-300 to-amber-500 text-[#160c05] shadow-[0_0_14px_rgba(251,191,36,.25)]"
+    ? "border-transparent bg-transparent text-[#1A1030]"
     : "border-white/10 bg-white/[0.025] text-slate-400 hover:border-white/25 hover:bg-white/[0.06] hover:text-white";
 
 const formatPp = (value: number | null) => (value == null ? "—" : value.toFixed(0));
@@ -360,6 +399,7 @@ const interpolatePp = (info: PpInfo | undefined, stars: number, nmInfo?: PpInfo)
 export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
   const { settings } = useSettings();
   const { validPath } = settings;
+  const legacyKeyReady = LEGACY_KEY_PATTERN.test(String(settings.osuApiKey || "").trim());
 
   // Home can hand off an exact beatmap set from the live profile. Apply it as a
   // SetId rule and open that map's details as soon as its card loads.
@@ -415,8 +455,45 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
   };
 
   const [searchText, setSearchText] = useStickyState("", "home-search-text");
+  const [searchExpanded, setSearchExpanded] = useState(() => Boolean(readSticky("home-search-text", "").trim()));
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [status, setStatus] = useStickyState<Status>("any", "home-search-status");
   const [mode, setMode] = useStickyState<Mode>("osu!", "home-search-mode");
+  const modeToNumber: Record<Mode, number> = { "osu!": 0, taiko: 1, fruits: 2, mania: 3, any: 0 };
+
+  // Your osu! profile (top plays + recent plays) is used to show your rank on
+  // map cards you've played before. Fetched once per mode change.
+  const [osuProfile, setOsuProfile] = useState<OsuProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState("");
+  const profileRequestRef = useRef(0);
+
+  const loadOsuProfile = async (force = false, silent = false) => {
+    const requestId = ++profileRequestRef.current;
+    if (!silent) {
+      if (force) setProfileLoading(true);
+      setProfileError("");
+    }
+    try {
+      const result = await window.electron.getOsuProfile(force, modeToNumber[mode]);
+      if (requestId !== profileRequestRef.current) return;
+      if (result.ok) {
+        setOsuProfile(result.profile);
+        setProfileLoading(false);
+      } else {
+        setProfileError(result.error);
+        setProfileLoading(false);
+      }
+    } catch (e: any) {
+      if (requestId !== profileRequestRef.current) return;
+      setProfileError(e?.message || "Could not load osu! profile.");
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadOsuProfile(false, true);
+  }, [mode]);
   const [sort, setSort] = useStickyState<Sort>("ranked", "home-search-sort");
   const [loading, setLoading] = useState(false);
   const [pageNumber, setPageNumber] = useState(cached?.pageNumber ?? 1);
@@ -724,7 +801,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
 
   const handleHideOwnedChange = (enabled: boolean) => {
     hideOwnedRef.current = enabled;
-    resultFiltersKeyRef.current = makeFiltersKey({ hideOwned: enabled });
+    resultFiltersKeyRef.current = makeFiltersKey({ hideOwned: enabled, farmTab: farmMode });
     setHideOwned(enabled);
     if (enabled) {
       resetUnowned();
@@ -1417,60 +1494,207 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
     return applyPostFilters(sets);
   }, [beatmapSets, ppInfo, exactPp, ppRange, farmMod, farmPp, farmPpMax, farmModAdjusted, farmMode, fetchingPpIds, fetchingExactIds, hideOwned, unownedPageNumber, showSavedMaps, rangeValues]);
 
+  // Best rank you've earned on each difficulty (beatmapId). The profile now
+  // carries the full top-100 + recent ranks, so a played map actually shows its
+  // grade on a normal card instead of only on the five Home top plays.
+  const rankByBeatmapId = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const [id, rank] of Object.entries(osuProfile?.playRanks ?? {})) {
+      const beatmapId = Number(id);
+      if (Number.isFinite(beatmapId) && beatmapId > 0 && rank && !map.has(beatmapId)) {
+        map.set(beatmapId, displayRank(rank));
+      }
+    }
+    // Fallback for profiles cached before playRanks existed.
+    for (const score of [...(osuProfile?.topPlays ?? []), ...(osuProfile?.recentPlays ?? [])]) {
+      if (score.rank && !map.has(score.beatmapId)) map.set(score.beatmapId, displayRank(score.rank));
+    }
+    return map;
+  }, [osuProfile]);
+
+  // Mods used for each of those grades, so the rank pill can show e.g. HDDT.
+  const modsByBeatmapId = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const [id, mods] of Object.entries(osuProfile?.playRankMods ?? {})) {
+      const beatmapId = Number(id);
+      if (Number.isFinite(beatmapId) && beatmapId > 0 && mods && !map.has(beatmapId)) map.set(beatmapId, mods);
+    }
+    for (const score of [...(osuProfile?.topPlays ?? []), ...(osuProfile?.recentPlays ?? [])]) {
+      if (!map.has(score.beatmapId)) map.set(score.beatmapId, displayMods(score.mods));
+    }
+    return map;
+  }, [osuProfile]);
+
+  // Top-100/recent only cover a fraction of played maps. Look up every
+  // difficulty of every visible card through osu!'s get_scores API (cached in
+  // the main process) so older plays get a rank on the card/dropdown/details.
+  const [extraPlayRanks, setExtraPlayRanks] = useState<Record<string, { rank: string; mods: string }>>({});
+  const [resolvedRankIds, setResolvedRankIds] = useState<Record<string, boolean>>({});
+  const requestedRankIdsRef = useRef<Set<number>>(new Set());
+  const visibleRankIds = useMemo(() => {
+    const selected: number[] = [];
+    const others: number[] = [];
+    const seen = new Set<number>();
+    for (const [setId, difficulties] of visibleBeatmapSets) {
+      const version = selectedDifficulty[String(setId)] || difficulties[0]?.Version || "Standard";
+      const chosen = difficulties.find((d) => d.Version === version) || difficulties[0];
+      if (chosen?.Id && !seen.has(chosen.Id)) {
+        seen.add(chosen.Id);
+        selected.push(chosen.Id);
+      }
+      for (const diff of difficulties) {
+        if (diff?.Id && !seen.has(diff.Id)) {
+          seen.add(diff.Id);
+          others.push(diff.Id);
+        }
+      }
+    }
+    return { selected, others, all: [...selected, ...others] };
+  }, [visibleBeatmapSets, selectedDifficulty]);
+  const visibleRankIdsKey = visibleRankIds.all.join(",");
+  const visibleRankIdsRef = useRef(visibleRankIds);
+  visibleRankIdsRef.current = visibleRankIds;
+  const rankByBeatmapIdRef = useRef(rankByBeatmapId);
+  rankByBeatmapIdRef.current = rankByBeatmapId;
+
+  useEffect(() => {
+    // Like Home's Next Play Picker, only use the osu! API when it's actually active.
+    if (!legacyKeyReady || !osuProfile || !visibleRankIdsKey) return;
+    const ids = visibleRankIdsRef.current;
+    const known = rankByBeatmapIdRef.current;
+    const pendingSelected = ids.selected.filter((id) => !known.has(id) && !requestedRankIdsRef.current.has(id));
+    const pendingOthers = ids.others.filter((id) => !known.has(id) && !requestedRankIdsRef.current.has(id));
+    if (!pendingSelected.length && !pendingOthers.length) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const fetchChunk = async (chunk: number[]) => {
+        if (!active || !chunk.length) return;
+        chunk.forEach((id) => requestedRankIdsRef.current.add(id));
+        try {
+          const result = await window.electron.getBeatmapPlayRanks(chunk, modeToNumber[mode]);
+          if (!active) return;
+          if (!result.ok) {
+            chunk.forEach((id) => requestedRankIdsRef.current.delete(id));
+            return;
+          }
+          const found: Record<string, { rank: string; mods: string }> = {};
+          for (const [id, info] of Object.entries(result.ranks)) {
+            if (info?.rank) found[id] = { rank: displayRank(info.rank), mods: info.mods || "NM" };
+          }
+          if (Object.keys(found).length) setExtraPlayRanks((prev) => ({ ...prev, ...found }));
+          const resolvedPatch: Record<string, boolean> = {};
+          for (const id of chunk) resolvedPatch[`${mode}:${id}`] = true;
+          setResolvedRankIds((prev) => ({ ...prev, ...resolvedPatch }));
+        } catch {
+          chunk.forEach((id) => requestedRankIdsRef.current.delete(id));
+        }
+      };
+
+      // Selected diffs first for fast card pills, then all other diffs for
+      // dropdown/details. Small first batch = faster first visible result.
+      const first = pendingSelected.slice(0, 15);
+      const restSelected: number[][] = [];
+      for (let i = 15; i < pendingSelected.length; i += 50) restSelected.push(pendingSelected.slice(i, i + 50));
+      if (first.length) await fetchChunk(first);
+
+      const otherChunks: number[][] = [];
+      for (let i = 0; i < pendingOthers.length; i += 25) otherChunks.push(pendingOthers.slice(i, i + 25));
+      const remaining = [...restSelected, ...otherChunks];
+      const waveSize = 3;
+      for (let i = 0; i < remaining.length; i += waveSize) {
+        if (!active) return;
+        await Promise.all(remaining.slice(i, i + waveSize).map((chunk) => fetchChunk(chunk)));
+      }
+    }, 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [visibleRankIdsKey, osuProfile, mode, legacyKeyReady]);
+
+  const rankByBeatmapIdWithLookup = useMemo(() => {
+    const merged = new Map(rankByBeatmapId);
+    for (const [id, info] of Object.entries(extraPlayRanks)) {
+      const beatmapId = Number(id);
+      if (Number.isFinite(beatmapId) && beatmapId > 0 && info?.rank && !merged.has(beatmapId)) {
+        merged.set(beatmapId, info.rank);
+      }
+    }
+    return merged;
+  }, [rankByBeatmapId, extraPlayRanks]);
+
+  const modsByBeatmapIdWithLookup = useMemo(() => {
+    const merged = new Map(modsByBeatmapId);
+    for (const [id, info] of Object.entries(extraPlayRanks)) {
+      const beatmapId = Number(id);
+      if (Number.isFinite(beatmapId) && beatmapId > 0 && info?.rank && !merged.has(beatmapId)) {
+        merged.set(beatmapId, info.mods || "NM");
+      }
+    }
+    return merged;
+  }, [modsByBeatmapId, extraPlayRanks]);
+
   const videoAvailability = useBeatmapSetVideos(visibleBeatmapSets.map(([setId]) => setId));
 
-  // Exact PP is fetched per difficulty once, then refreshed every minute while
-  // Map Search is open so the numbers stay live.
+  // Exact PP is fetched per difficulty once and cached. Prioritize selected
+  // difficulties so visible card values appear fast, then load remaining diffs.
   const loadExactPp = useCallback(async (ids: number[], force = false) => {
-    const unique = Array.from(new Set(ids.filter((id) => Number.isFinite(id) && id > 0))).slice(0, 100);
+    const unique = Array.from(new Set(ids.filter((id) => Number.isFinite(id) && id > 0)));
     if (!unique.length) return;
     const pending = force
       ? unique
       : unique.filter((id) => !fetchedExactIdsRef.current.has(String(id)) && !exactInFlightRef.current.has(String(id)));
     if (!pending.length) return;
 
-    pending.forEach((id) => exactInFlightRef.current.add(String(id)));
-    if (!force) {
+    const markFetching = (chunk: number[], on: boolean) => {
+      if (force) return;
       setFetchingExactIds((prev) => {
         const next = new Set(prev);
-        pending.forEach((id) => next.add(String(id)));
+        chunk.forEach((id) => { if (on) next.add(String(id)); else next.delete(String(id)); });
         return next;
       });
-    }
+    };
 
-    let result: ExactPpMap = {};
-    try {
-      result = (await window.electron.getBeatmapPpAll(pending, force)) || {};
-    } catch {
-      result = {};
-    }
-    if (Object.keys(result).length) {
-      setExactPp((prev) => ({ ...prev, ...result }));
-    }
-    pending.forEach((id) => {
-      exactInFlightRef.current.delete(String(id));
-      if (result[String(id)]) fetchedExactIdsRef.current.add(String(id));
-    });
-    if (!force) {
-      setFetchingExactIds((prev) => {
-        const next = new Set(prev);
-        pending.forEach((id) => next.delete(String(id)));
-        return next;
-      });
+    const runChunk = async (chunk: number[]) => {
+      if (!chunk.length) return;
+      chunk.forEach((id) => exactInFlightRef.current.add(String(id)));
+      markFetching(chunk, true);
+      try {
+        const result = (await window.electron.getBeatmapPpAll(chunk, force)) || {};
+        if (Object.keys(result).length) setExactPp((prev) => ({ ...prev, ...result }));
+        chunk.forEach((id) => { if (result[String(id)]) fetchedExactIdsRef.current.add(String(id)); });
+      } catch {
+        // Leave missing IDs for a later attempt.
+      } finally {
+        chunk.forEach((id) => exactInFlightRef.current.delete(String(id)));
+        markFetching(chunk, false);
+      }
+    };
+
+    // Smaller first batch gives quick first paint; remaining batches run in
+    // limited parallel to keep total load time down without flooding requests.
+    const first = pending.slice(0, 20);
+    const rest: number[][] = [];
+    for (let i = 20; i < pending.length; i += 25) rest.push(pending.slice(i, i + 25));
+    await runChunk(first);
+    const waveSize = 2;
+    for (let i = 0; i < rest.length; i += waveSize) {
+      await Promise.all(rest.slice(i, i + waveSize).map(runChunk));
     }
   }, []);
 
   useEffect(() => {
-    const displayed = showSavedMaps ? savedBeatmaps : beatmaps;
-    const ids: number[] = [];
+    const selected: number[] = [];
+    const others: number[] = [];
     const seen = new Set<number>();
-    for (const bm of displayed) {
-      if (!bm.Id || seen.has(bm.Id)) continue;
-      seen.add(bm.Id);
-      ids.push(bm.Id);
+    for (const [setId, difficulties] of visibleBeatmapSets) {
+      const version = selectedDifficulty[String(setId)] || difficulties[0]?.Version || "Standard";
+      const chosen = difficulties.find((d) => d.Version === version) || difficulties[0];
+      if (chosen?.Id && !seen.has(chosen.Id)) { seen.add(chosen.Id); selected.push(chosen.Id); }
+      for (const d of difficulties) {
+        if (d?.Id && !seen.has(d.Id)) { seen.add(d.Id); others.push(d.Id); }
+      }
     }
+    const ids = [...selected, ...others];
     if (ids.length) void loadExactPp(ids);
-  }, [beatmaps, savedBeatmaps, showSavedMaps, loadExactPp]);
+  }, [visibleBeatmapSets, selectedDifficulty, loadExactPp]);
 
   // Exact PP loads once on first render and stays cached for an hour (EXACT_PP_TTL_MS).
   // No background auto-refresh: forcing a full re-fetch every minute was what made
@@ -1561,7 +1785,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
             p === "…" ? (
               <span key={`gap-${position}-${i}`} className="px-1 text-[11px] text-slate-500">…</span>
             ) : (
-              <button key={`page-${position}-${p}`} type="button" onClick={() => void goToUnownedPage(p)} disabled={unownedScanning || !mainQueryReady} className={`w-8 h-8 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center transition-all border ${unownedPageNumber === p ? "bg-gradient-to-r from-pink-500 to-purple-600 text-white border-transparent shadow-[0_0_16px_rgba(255,107,157,.35)]" : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-white hover:border-white/20"}`}>
+              <button key={`page-${position}-${p}`} type="button" onClick={() => void goToUnownedPage(p)} disabled={unownedScanning || !mainQueryReady} className={`w-8 h-8 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center transition-all border ${unownedPageNumber === p ? "bg-gradient-to-r from-[rgb(var(--accent-500))] to-[rgb(var(--accent-700))] text-white border-transparent shadow-[0_0_16px_rgb(var(--accent-500)/0.35)]" : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-white hover:border-white/20"}`}>
                 {p}
               </button>
             ),
@@ -1590,7 +1814,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
             p === "…" ? (
               <span key={`gap-${position}-${i}`} className="px-1 text-[11px] text-slate-500">…</span>
             ) : (
-              <button key={`page-${position}-${p}`} type="button" onClick={() => setPageNumber(p)} disabled={loading} className={`w-8 h-8 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center transition-all border ${pageNumber === p ? "bg-gradient-to-r from-pink-500 to-purple-600 text-white border-transparent shadow-[0_0_16px_rgba(255,107,157,.35)]" : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-white hover:border-white/20"}`}>
+              <button key={`page-${position}-${p}`} type="button" onClick={() => setPageNumber(p)} disabled={loading} className={`w-8 h-8 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center transition-all border ${pageNumber === p ? "bg-gradient-to-r from-[rgb(var(--accent-500))] to-[rgb(var(--accent-700))] text-white border-transparent shadow-[0_0_16px_rgb(var(--accent-500)/0.35)]" : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-white hover:border-white/20"}`}>
                 {p}
               </button>
             ),
@@ -1661,7 +1885,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
           onChange={(e) => setRange(field, "min", e.target.value)}
           placeholder="min"
           aria-label={`Farm ${field} minimum`}
-          className="w-full min-w-0 !py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-slate-300 focus:border-amber-500 focus:outline-none"
+          className="w-full min-w-0 !py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-slate-300 focus:border-[#FF3D8B]/60 focus:outline-none"
         />
         <input
           type="number"
@@ -1669,7 +1893,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
           onChange={(e) => setRange(field, "max", e.target.value)}
           placeholder="max"
           aria-label={`Farm ${field} maximum`}
-          className="w-full min-w-0 !py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-slate-300 focus:border-amber-500 focus:outline-none"
+          className="w-full min-w-0 !py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-slate-300 focus:border-[#FF3D8B]/60 focus:outline-none"
         />
       </div>
     </div>
@@ -1717,8 +1941,8 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
               const locked = LOCKED_MODS.has(mod as Mod);
               const chipTone = locked
                 ? "cursor-not-allowed border-pink-500/40 bg-pink-500/15 text-pink-200"
-                : "border-amber-300/50 bg-gradient-to-b from-amber-300/20 to-amber-500/10 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,.18)]";
-              const arrowTone = locked ? "text-pink-200/70" : "text-amber-200/80";
+                : "border-[#FF3D8B]/40 bg-gradient-to-b from-[#FF3D8B]/20 to-[#FF3D8B]/10 text-pink-100 shadow-[0_0_14px_rgba(255,61,139,.16)]";
+              const arrowTone = locked ? "text-pink-200/70" : "text-pink-200/80";
               return (
                 <span
                   key={mod}
@@ -1801,45 +2025,132 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
   if (!validPath) return <InvalidPath />;
 
   return (
-    <div className="flex flex-col w-full gap-6 pb-6">
+    <div className="map-search-page flex flex-col w-full gap-6 pb-6">
       {/* Search bar */}
       <section className="px-6 sm:px-8 lg:px-12">
         <div className="relative max-w-5xl mx-auto">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">🔍</span>
-              <input
-                type="text"
-                aria-label="Search beatmaps"
-                placeholder="Blue Zenith, Camellia, Sotarks..."
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && runSearch()}
-                className="w-full !py-3.5 !px-4 rounded-2xl border border-white/10 bg-[#0f0f18]/60 text-sm text-slate-200 focus:border-pink-500 focus:outline-none transition-colors pl-10 pr-44"
-              />
+          <div className="flex items-center justify-center gap-2">
+            <div className={`relative min-w-0 transition-all duration-300 ease-out ${searchExpanded ? "w-full max-w-[680px] flex-1" : "w-[118px]"}`}>
+              <div
+                onClick={() => {
+                  if (!searchExpanded) {
+                    setSearchExpanded(true);
+                    window.requestAnimationFrame(() => searchInputRef.current?.focus());
+                  }
+                }}
+                className={`relative flex ${searchExpanded ? "h-[40px]" : "h-[44px]"} items-center rounded-xl border transition-all duration-300 ease-out ${
+                  searchExpanded
+                    ? "w-full border-white/8 bg-[#0e0e14]"
+                    : "w-full cursor-pointer border-white/6 bg-[#11111a]/50 hover:border-white/12 hover:bg-[#11111a]/70"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (!searchExpanded) return;
+                    e.stopPropagation();
+                    runSearch();
+                  }}
+                  disabled={loading}
+                  aria-label={searchExpanded ? "Run search" : "Open search"}
+                  title={searchExpanded ? "Search" : "Open search"}
+                  className={`grid ${searchExpanded ? "h-[38px] w-[38px]" : "h-[42px] w-[42px]"} shrink-0 place-items-center rounded-l-xl transition-colors duration-200 ${
+                    searchExpanded ? "text-slate-400 hover:text-[rgb(var(--accent-soft))] disabled:opacity-60" : "text-[rgb(var(--accent-soft))] hover:text-white"
+                  }`}
+                >
+                  {loading ? (
+                    <CircularProgress size={14} className="!text-[rgb(var(--accent-soft))]" />
+                  ) : (
+                    <SearchRounded style={{ fontSize: 18 }} />
+                  )}
+                </button>
+
+                <div className="relative min-w-0 flex-1">
+                  <span
+                    className={`pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-slate-400 transition-all duration-200 ${
+                      searchExpanded ? "translate-x-1 opacity-0" : "translate-x-0 opacity-100"
+                    }`}
+                  >
+                    Search
+                  </span>
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    aria-label="Search beatmaps"
+                    placeholder="Search maps..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    onFocus={() => setSearchExpanded(true)}
+                    onBlur={() => { if (!searchText.trim()) setSearchExpanded(false); }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") runSearch();
+                      if (e.key === "Escape" && !searchText.trim()) {
+                        (e.target as HTMLInputElement).blur();
+                        setSearchExpanded(false);
+                      }
+                    }}
+                    className={`h-[38px] w-full min-w-0 !border-0 !bg-transparent !px-0 !py-0 pr-[76px] text-sm text-slate-200 !shadow-none outline-none !ring-0 focus:!ring-0 placeholder:text-slate-600 transition-opacity duration-200 ${
+                      searchExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
+                    }`}
+                    style={{ backgroundColor: "transparent", border: "none", boxShadow: "none" }}
+                    tabIndex={searchExpanded ? 0 : -1}
+                  />
+                </div>
+
+                <div className={`grid h-[38px] w-[36px] shrink-0 place-items-center transition-opacity duration-150 ${searchExpanded && searchText ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    title="Clear"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSearchText("");
+                      setSearchExpanded(true);
+                      window.requestAnimationFrame(() => searchInputRef.current?.focus());
+                    }}
+                    className="grid h-6 w-6 place-items-center rounded-md text-slate-500 transition-colors hover:bg-white/[0.08] hover:text-slate-200"
+                    tabIndex={searchExpanded && searchText ? 0 : -1}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+                {searchExpanded && (
+                  <div className="grid h-[38px] w-[36px] shrink-0 place-items-center">
+                    <button
+                      type="button"
+                      onClick={() => void refreshResults()}
+                      disabled={loading}
+                      title="Refresh current results from the server"
+                      aria-label="Refresh current results"
+                      className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-white/[0.08] hover:text-[rgb(var(--accent-soft))] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <polyline points="21 3 21 9 15 9" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={runSearch}
-              disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-400 to-pink-600 px-6 py-3 text-sm font-bold text-white shadow-[0_0_20px_rgba(236,72,153,.45)] hover:from-pink-300 hover:to-pink-500 transition-all disabled:opacity-50 disabled:pointer-events-none"
-            >
-              {loading ? <CircularProgress size={16} className="text-white" /> : null}
-              Search
-            </button>
-            <button
-              type="button"
-              onClick={() => void refreshResults()}
-              disabled={loading}
-              title="Refresh current results from the server"
-              aria-label="Refresh current results"
-              className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-400/10 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                <polyline points="21 3 21 9 15 9" />
-              </svg>
-            </button>
+            {!searchExpanded && (
+              <button
+                type="button"
+                onClick={() => void refreshResults()}
+                disabled={loading}
+                title="Refresh current results from the server"
+                aria-label="Refresh current results"
+                className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-cyan-400/50 hover:bg-[#FF3D8B]/10 hover:text-pink-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+              </button>
+            )}
             {modSelectorPortal}
           </div>
           <p className="mt-2 text-xs text-slate-500">Search by song title, artist, or mapper name · Enter to search · Esc to close details</p>
@@ -1849,14 +2160,14 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
               onClick={() => setShowSavedMaps((visible) => !visible)}
               aria-pressed={showSavedMaps}
               className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-mono font-semibold transition-colors ${showSavedMaps
-                ? "border-amber-400/40 bg-amber-400/10 text-amber-200"
-                : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-amber-400/30 hover:text-amber-200"}`}
+                ? "border-[#FF3D8B]/35 bg-[#FF3D8B]/10 text-pink-200"
+                : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-[#FF3D8B]/30 hover:text-pink-200"}`}
             >
               <svg width="13" height="15" viewBox="0 0 16 18" fill={savedSetIds.length ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <path d="M3 2.5A1.5 1.5 0 0 1 4.5 1h7A1.5 1.5 0 0 1 13 2.5V16l-5-3-5 3V2.5Z" />
               </svg>
               {showSavedMaps ? "Back to search" : `Saved Maps (${savedSetIds.length})`}
-              {savedLoading && <CircularProgress size={12} className="!text-amber-300" />}
+              {savedLoading && <CircularProgress size={12} className="!text-pink-200" />}
             </button>
           </div>
         </div>
@@ -1993,17 +2304,17 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
 
           {/* Farm finder lives only on its own tab */}
           {farmMode && (
-          <div className="mb-4 rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] p-4 shadow-[0_0_20px_rgba(251,191,36,.08)]">
+          <div className="mb-4 rounded-2xl border border-[#FF3D8B]/30 bg-[#FF3D8B]/[0.06] p-4 shadow-[0_0_20px_rgba(255,61,139,.08)]">
             <div className="flex items-start justify-between gap-3 mb-2.5">
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-mono font-bold text-amber-400">🌾</span>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">Farm finder</span>
+                <span className="text-[10px] font-mono font-bold text-pink-300">🌾</span>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-pink-200">Farm finder</span>
               </div>
               {farmPp.trim() && (
                 <button
                   type="button"
                   onClick={() => { setFarmPp(""); setFarmMod("HDDT"); }}
-                  className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-mono font-semibold text-slate-400 transition-colors hover:border-amber-400/50 hover:text-amber-200"
+                  className="rounded-full border border-white/10 px-2 py-1 text-[10px] font-mono font-semibold text-slate-400 transition-colors hover:border-[#FF3D8B]/45 hover:text-pink-200"
                 >
                   Clear farm
                 </button>
@@ -2020,8 +2331,8 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   onClick={() => setFarmMod(mod)}
                   aria-pressed={farmMod === mod}
                   className={`${plainPill} ${farmMod === mod
-                    ? "bg-amber-500 text-[#041018] border-amber-500 shadow-[0_0_14px_rgba(251,191,36,.4)]"
-                    : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-amber-200 hover:border-amber-500/40"}`}
+                    ? "bg-[#FF3D8B] text-[#1A1030] border-[#FF3D8B] shadow-[0_0_14px_rgba(255,61,139,.25)]"
+                    : "text-slate-400 border-white/10 bg-white/[0.02] hover:text-pink-200 hover:border-[#FF3D8B]/40"}`}
                 >
                   {mod}
                 </button>
@@ -2038,7 +2349,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   onChange={(e) => setFarmPp(e.target.value)}
                   placeholder="e.g. 200"
                   aria-label="Farm target PP minimum at 100 percent"
-                  className="!py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-amber-200 focus:border-amber-500 focus:outline-none"
+                  className="!py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-pink-200 focus:border-[#FF3D8B]/60 focus:outline-none"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -2050,7 +2361,7 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   onChange={(e) => setFarmPpMax(e.target.value)}
                   placeholder="e.g. 270"
                   aria-label="Farm target PP maximum at 100 percent"
-                  className="!py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-amber-200 focus:border-amber-500 focus:outline-none"
+                  className="!py-2 !px-2 rounded-lg border border-white/10 bg-white/[0.02] text-xs text-pink-200 focus:border-[#FF3D8B]/60 focus:outline-none"
                 />
               </label>
               {farmRangeInput("AR", "Ar")}
@@ -2066,8 +2377,8 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   aria-pressed={farmModAdjusted}
                   className={`!py-2 !px-3 rounded-lg border text-xs font-mono font-semibold transition-colors ${
                     farmModAdjusted
-                      ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                      : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-amber-400/40 hover:text-amber-200"
+                      ? "border-[#FF3D8B]/45 bg-[#FF3D8B]/15 text-pink-200"
+                      : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-[#FF3D8B]/35 hover:text-pink-200"
                   }`}
                 >
                   {farmModAdjusted ? `With ${farmMod} (mod-adjusted)` : "Base (no mod)"}
@@ -2183,9 +2494,9 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
       {/* PP loading indicator */}
       {!loading && fetchingExactIds.size > 0 && (
         <div className="px-6 sm:px-8 lg:px-12">
-          <div className="mx-auto max-w-5xl flex items-center gap-2 rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] px-4 py-2">
-            <div className="h-3 w-3 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
-            <span className="text-[10px] font-mono text-amber-300">Loading PP data for {fetchingExactIds.size} maps…</span>
+          <div className="mx-auto max-w-5xl flex items-center gap-2 rounded-2xl border border-[#FF3D8B]/20 bg-[#FF3D8B]/[0.04] px-4 py-2">
+            <div className="h-3 w-3 animate-spin rounded-full border-2 border-[#FF3D8B] border-t-transparent" />
+            <span className="text-[10px] font-mono text-pink-200">Loading PP data for {fetchingExactIds.size} maps…</span>
           </div>
         </div>
       )}
@@ -2373,6 +2684,14 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
                   bookmarked={savedSetIds.includes(setId)}
                   onToggleBookmark={() => toggleSavedSet(setId)}
                   hasVideo={videoAvailability[setId] === true}
+                  userRank={chosen?.Id ? rankByBeatmapIdWithLookup.get(chosen.Id) : undefined}
+                  userRankMods={chosen?.Id ? modsByBeatmapIdWithLookup.get(chosen.Id) : undefined}
+                  userRankLoading={!!(osuProfile && legacyKeyReady && chosen?.Id && !rankByBeatmapIdWithLookup.has(chosen.Id) && !resolvedRankIds[`${mode}:${chosen.Id}`])}
+                  userRanks={rankByBeatmapIdWithLookup}
+                  userRankModsMap={modsByBeatmapIdWithLookup}
+                  resolvedRankIds={resolvedRankIds}
+                  rankModeKey={mode}
+                  rankLookupActive={!!(osuProfile && legacyKeyReady)}
                 />
               );
             })}
@@ -2391,8 +2710,8 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
 
       {showSavedMaps && !savedError && !savedLoading && savedBeatmaps.length === 0 && (
         <section className="px-6 sm:px-8 lg:px-12">
-          <div className="rounded-3xl border border-amber-500/20 bg-amber-500/5 p-6 text-center">
-            <p className="text-sm font-semibold text-amber-200">
+          <div className="rounded-3xl border border-[#FF3D8B]/20 bg-[#FF3D8B]/5 p-6 text-center">
+            <p className="text-sm font-semibold text-pink-200">
               {savedSetIds.length ? "No saved map details are available" : "No saved maps yet"}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -2455,6 +2774,8 @@ export const Query = ({ farmMode = false }: { farmMode?: boolean }) => {
               setSelectedDifficulty((prev) => ({ ...prev, [String(setId)]: version }))
             }
             hasVideo={videoAvailability[setId] === true}
+            userRanks={rankByBeatmapIdWithLookup}
+            userRankMods={modsByBeatmapIdWithLookup}
           />
         );
       })()}
@@ -2471,7 +2792,24 @@ const DifficultyDropdown: React.FC<{
   onSelect: (version: string) => void;
   /** Called when the pointer rests on an option, so its song can be warmed. */
   onHoverOption?: (version: string) => void;
-}> = ({ difficulties, selected, onSelect, onHoverOption }) => {
+  /** beatmapId -> best grade (SS/S/A/B/C/D) for the player's top-100/recent/live lookups. */
+  userRanks?: Map<number, string>;
+  /** beatmapId -> mods used for that grade, e.g. "HDDT". */
+  userRankModsMap?: Map<number, string>;
+  resolvedRankIds?: Record<string, boolean>;
+  rankModeKey?: string;
+  rankLookupActive?: boolean;
+}> = ({
+  difficulties,
+  selected,
+  onSelect,
+  onHoverOption,
+  userRanks,
+  userRankModsMap,
+  resolvedRankIds,
+  rankModeKey,
+  rankLookupActive,
+}) => {
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const options = Array.from(new Map(difficulties.map((d) => [d.Version || "Standard", d])).values())
@@ -2495,7 +2833,7 @@ const DifficultyDropdown: React.FC<{
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Select difficulty"
-        style={{ backgroundColor: "rgba(0,0,0,0.3)", color: "#ffffff", borderColor: "rgba(255,255,255,0.2)" }}
+        style={{ backgroundColor: "var(--ui-input-bg)", color: "var(--ui-strong-text)", borderColor: "var(--ui-border-strong)" }}
         className="flex w-full items-center justify-between rounded-xl border px-2 py-1.5 font-mono text-[10px] font-semibold transition-all"
       >
         <span className="truncate">
@@ -2506,10 +2844,14 @@ const DifficultyDropdown: React.FC<{
         </svg>
       </button>
       {open && (
-        <div style={{ backgroundColor: "rgba(15,23,42,0.95)", borderColor: "rgba(255,255,255,0.15)" }} className="absolute left-0 right-0 bottom-full z-50 mb-1 max-h-52 overflow-y-auto rounded-xl border p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.6)] backdrop-blur">
+        <div style={{ backgroundColor: "var(--ui-theme-surface)", borderColor: "var(--ui-theme-border)" }} className="absolute left-0 right-0 bottom-full z-50 mb-1 max-h-52 overflow-y-auto rounded-xl border p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.6)] backdrop-blur">
           {options.map((d) => {
             const v = d.Version || "Standard";
             const active = v === selected;
+            const beatmapId = d.Id || 0;
+            const rowRank = beatmapId > 0 ? userRanks?.get(beatmapId) : undefined;
+            const rowRankMods = beatmapId > 0 ? userRankModsMap?.get(beatmapId) : undefined;
+            const rankPending = !!(rankLookupActive && beatmapId > 0 && !rowRank && !resolvedRankIds?.[`${rankModeKey}:${beatmapId}`]);
             return (
               <button
                 key={`${d.SetId}-${v}`}
@@ -2521,10 +2863,32 @@ const DifficultyDropdown: React.FC<{
                   setOpen(false);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left font-mono text-[10px] transition-colors ${active ? "bg-gradient-to-r from-pink-500/25 to-purple-500/10" : "hover:bg-white/[0.08]"}`}
-                style={active ? { backgroundColor: "rgba(0,0,0,0.5)", color: "#ffffff" } : { backgroundColor: "rgba(0,0,0,0.3)", color: "#f8fafc" }}
+                style={active
+                  ? { backgroundColor: "rgb(var(--accent-500) / .16)", color: "var(--ui-strong-text)" }
+                  : { backgroundColor: "var(--ui-inset-bg)", color: "var(--ui-muted-text)" }}
+                title={rowRank ? `Your rank on ${v}: ${rowRank} (${rowRankMods || "NM"})` : `No rank on ${v}`}
               >
                 <span className="truncate">{v}</span>
-           ★    <span className="shrink-0 text-amber-400">{Number(d.Stars || 0).toFixed(2)}★</span>
+                {rowRank ? (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-black uppercase tracking-wider shrink-0">
+                    <span
+                      className="inline-block h-2 w-2 rounded-full"
+                      style={{
+                        backgroundColor: rankDotColor(rowRank),
+                        boxShadow: `0 0 9px ${rankDotColor(rowRank)}`,
+                      }}
+                    />
+                    <span style={{ color: rankDotColor(rowRank) }}>{rowRank}</span>
+                    <span className="text-white/30">·</span>
+                    <span className="text-white/50">{rowRankMods || "NM"}</span>
+                  </span>
+                ) : rankPending ? (
+                  <span className="inline-flex items-center gap-1.5 shrink-0 animate-pulse" aria-label="Loading rank">
+                    <span className="h-2 w-2 rounded-full bg-white/20" />
+                    <span className="h-3 w-10 rounded bg-white/10" />
+                  </span>
+                ) : null}
+                <span className="shrink-0 text-pink-300">{Number(d.Stars || 0).toFixed(2)}★</span>
               </button>
             );
           })}
@@ -2542,13 +2906,13 @@ const ppToneForAccuracy = (value: number) => {
     return { text: "text-red-400", glow: "drop-shadow-[0_0_10px_rgba(248,113,113,.4)]" };
   }
   if (value < 60) {
-    return { text: "text-orange-400", glow: "drop-shadow-[0_0_10px_rgba(251,146,60,.4)]" };
+    return { text: "text-pink-300", glow: "drop-shadow-[0_0_10px_rgba(255,61,139,.35)]" };
   }
   if (value < 75) {
-    return { text: "text-amber-300", glow: "drop-shadow-[0_0_10px_rgba(252,211,77,.4)]" };
+    return { text: "text-pink-200", glow: "drop-shadow-[0_0_10px_rgba(255,61,139,.35)]" };
   }
   if (value < 90) {
-    return { text: "text-yellow-300", glow: "drop-shadow-[0_0_10px_rgba(253,224,71,.4)]" };
+    return { text: "text-pink-200", glow: "drop-shadow-[0_0_10px_rgba(255,61,139,.35)]" };
   }
   if (value < 95) {
     return { text: "text-lime-300", glow: "drop-shadow-[0_0_10px_rgba(190,242,100,.4)]" };
@@ -2556,13 +2920,13 @@ const ppToneForAccuracy = (value: number) => {
   if (value < 98) {
     return { text: "text-emerald-300", glow: "drop-shadow-[0_0_10px_rgba(110,231,183,.4)]" };
   }
-  return { text: "text-[#67e8f9]", glow: "drop-shadow-[0_0_10px_rgba(103,232,249,.4)]" };
+  return { text: "text-[#FF9CC2]", glow: "drop-shadow-[0_0_10px_rgb(var(--accent-500)/.4)]" };
 };
 
 type SongUiStatus = "checking" | "ready" | "preparing" | "unavailable";
 const songStatusDot = (status: SongUiStatus) => {
   if (status === "ready") return "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.8)]";
-  if (status === "preparing") return "bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,.8)]";
+  if (status === "preparing") return "bg-[#FF3D8B] shadow-[0_0_8px_rgba(255,61,139,.6)]";
   if (status === "unavailable") return "bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,.8)]";
   return "bg-slate-500";
 };
@@ -2696,6 +3060,16 @@ type BeatmapCardProps = {
   bookmarked: boolean;
   onToggleBookmark: () => void;
   hasVideo: boolean;
+  userRank?: string;
+  userRankMods?: string;
+  userRankLoading?: boolean;
+  /** beatmapId -> best grade (SS/S/A/B/C/D) for all difficulties. */
+  userRanks?: Map<number, string>;
+  /** beatmapId -> mods used for that grade, e.g. "HDDT". */
+  userRankModsMap?: Map<number, string>;
+  resolvedRankIds?: Record<string, boolean>;
+  rankModeKey?: string;
+  rankLookupActive?: boolean;
 };
 
 const BeatmapCard: React.FC<BeatmapCardProps> = ({
@@ -2724,13 +3098,87 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   bookmarked,
   onToggleBookmark,
   hasVideo,
+  userRank,
+  userRankMods,
+  userRankLoading,
+  userRanks,
+  userRankModsMap,
+  resolvedRankIds,
+  rankModeKey,
+  rankLookupActive,
 }) => {
   const cardUrl = `https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/cover@2x.jpg`;
   const thumbUrl = `https://assets.ppy.sh/beatmaps/${bm.SetId}/covers/card@2x.jpg`;
   const setBgUrl = `https://mirror.hinamizawa.ai/v3/osu/beatmaps/bg/${bm.SetId}`;
   const [cardMod, setCardMod] = useState<Mod>("NM");
   const [cardVideoMode, setCardVideoMode] = useVideoMode(bm.SetId);
+  const [videoMenuOpen, setVideoMenuOpen] = useState(false);
+  const videoTriggerRef = useRef<HTMLButtonElement>(null);
+  const videoPickerRef = useRef<HTMLDivElement>(null);
   const selectedMod = cardMod;
+  const modListRef = useRef<HTMLDivElement>(null);
+  const [modPillBounds, setModPillBounds] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const modListKey = visibleMods.join("|");
+  useLayoutEffect(() => {
+    const list = modListRef.current;
+    if (!list) return;
+
+    const updatePillPosition = () => {
+      const selectedButton = list.querySelector<HTMLButtonElement>('[data-selected="true"]');
+      if (!selectedButton) {
+        setModPillBounds(null);
+        return;
+      }
+
+      const listRect = list.getBoundingClientRect();
+      const buttonRect = selectedButton.getBoundingClientRect();
+      const nextBounds = {
+        left: buttonRect.left - listRect.left + list.scrollLeft,
+        top: buttonRect.top - listRect.top + list.scrollTop,
+        width: buttonRect.width,
+        height: buttonRect.height,
+      };
+      setModPillBounds((current) =>
+        current &&
+        current.left === nextBounds.left &&
+        current.top === nextBounds.top &&
+        current.width === nextBounds.width &&
+        current.height === nextBounds.height
+          ? current
+          : nextBounds
+      );
+    };
+
+    updatePillPosition();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updatePillPosition);
+      return () => window.removeEventListener("resize", updatePillPosition);
+    }
+
+    const observer = new ResizeObserver(updatePillPosition);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selectedMod, modListKey]);
+  useEffect(() => {
+    if (!videoMenuOpen) return;
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (
+        !(event.target instanceof window.Node) ||
+        (!videoTriggerRef.current?.contains(event.target) && !videoPickerRef.current?.contains(event.target))
+      ) {
+        setVideoMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setVideoMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnPointerDown);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnPointerDown);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [videoMenuOpen]);
   const [accuracy, setAccuracy] = useState("100");
   const [accPp, setAccPp] = useState<number | null>(null);
   const [accLoading, setAccLoading] = useState(false);
@@ -2758,7 +3206,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   const songPlayer = useSongPlayer();
   const songKey = `${bm.SetId}:${chosen?.Id || chosen?.Version || "set"}`;
   const songBuffering = songPlayer.loading && songPlayer.key === songKey;
-  const songPlaying = !songPlayer.loading && songPlayer.key === songKey;
+  const songPlaying = !songPlayer.loading && !songPlayer.paused && songPlayer.key === songKey;
   // High-resolution downloads: 1800x500 set cover and the original full-size
   // background from the beatmap itself (via Hinamizawa), not a 160x120 thumbnail.
   const fullUrl = chosen?.Id
@@ -2973,6 +3421,9 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   }, [bm.SetId]);
 
   const beatmapId = chosen?.Id || bm.Id;
+  // Your best rank and the mods used on this exact difficulty, if any.
+  const cardUserRank = userRank;
+  const cardUserRankMods = userRankMods || "NM";
   const loadingPp = isFetching || isFetchingExact;
   // Exact calculator output for the chosen difficulty instead of set-level
   // interpolation, so the displayed PP matches Hinamizawa at 100%.
@@ -3000,9 +3451,10 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
     setAccLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const pp = typeof window.electron?.getAccuracyPp === "function"
+        const res = typeof window.electron?.getAccuracyPp === "function"
           ? await window.electron.getAccuracyPp(beatmapId, value, ppModKey(selectedMod))
           : null;
+        const pp = typeof res === "number" ? res : (res && typeof (res as any).pp === "number" ? (res as any).pp : null);
         if (active) setAccPp(pp);
       } catch {
         if (active) setAccPp(null);
@@ -3014,7 +3466,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
   }, [beatmapId, accuracy, cardMod]);
 
   return (
-    <div data-set-id={bm.SetId} data-query-card data-beatmap-card onPointerEnter={startHoverPrefetch} onPointerLeave={clearHoverTimer} className={`group relative flex min-h-[740px] flex-col rounded-3xl border bg-gradient-to-b from-white/[0.05] via-[#11111d]/85 to-[#0b0b13]/95 shadow-[0_18px_55px_rgba(0,0,0,.35)] backdrop-blur-sm transition-all duration-300 hover:border-[rgba(244,114,182,0.45)] hover:shadow-[0_24px_70px_rgba(0,0,0,.5)] ${selected ? "border-[rgba(244,114,182,0.7)] shadow-[0_0_28px_rgba(244,114,182,.22)]" : "border-white/[0.10]"}`}>
+    <div data-set-id={bm.SetId} data-query-card data-selected={selected ? "true" : "false"} data-beatmap-card onPointerEnter={startHoverPrefetch} onPointerLeave={clearHoverTimer} className="group relative flex min-h-[740px] flex-col rounded-3xl border border-white/[0.10] bg-gradient-to-b from-white/[0.05] via-[#11111d]/85 to-[#0b0b13]/95 shadow-[0_18px_55px_rgba(0,0,0,.35)] backdrop-blur-sm transition-all duration-300 hover:shadow-[0_24px_70px_rgba(0,0,0,.5)]">
       {/* Cover */}
       <div ref={coverRef} data-card-cover className="group/cover relative h-[210px] shrink-0 overflow-hidden rounded-t-3xl border-b border-white/[0.06]">
         <button
@@ -3085,7 +3537,11 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
             </svg>
           ) : songPlaying ? (
             <>
-              ❚❚{songRepeat ? " 🔁" : ""}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="3" height="14" rx="1" />
+                <rect x="15" y="5" width="3" height="14" rx="1" />
+              </svg>
+              {songRepeat ? " 🔁" : ""}
             </>
           ) : (
             "▶"
@@ -3097,7 +3553,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           disabled={songLoading}
           aria-label={`Download song for ${bm.Title} - ${songStatusTitle(songStatus)}`}
           title={songLoading ? "Preparing full song…" : songStatusTitle(songStatus)}
-          className="absolute bottom-3 left-16 z-20 grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/55 text-white shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:border-[rgba(56,189,248,0.6)] hover:bg-[rgba(56,189,248,0.16)] disabled:opacity-60"
+          className="absolute bottom-3 left-16 z-20 grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/55 text-white shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:border-[rgb(var(--accent-500)/0.6)] hover:bg-[rgb(var(--accent-500)/0.16)] disabled:opacity-60"
         >
           {songLoading ? (
             "…"
@@ -3117,7 +3573,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
               onClick={(e) => { e.stopPropagation(); onDownload(); }}
               aria-label={`Download ${bm.Title}`}
               title={`Download ${bm.Title}`}
-              className="grid h-9 w-9 place-items-center rounded-full border border-[rgba(56,189,248,0.4)] bg-black/55 text-[#67e8f9] shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:bg-[rgba(56,189,248,0.16)]"
+              className="grid h-9 w-9 place-items-center rounded-full border border-[rgba(255,61,139,0.4)] bg-black/55 text-[#FF9CC2] shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:bg-[rgba(255,61,139,0.16)]"
             >
               {isDownloading ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin">
@@ -3131,7 +3587,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
               onClick={(e) => { e.stopPropagation(); void openInOsuClient(bm.SetId, chosen?.Id, chosen?.Version); }}
               aria-label={`Open ${bm.Title} (${difficultyLabel}) in osu!`}
               title={`Open ${difficultyLabel} in osu!`}
-              className="grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/55 text-white shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:border-[rgba(56,189,248,0.6)] hover:bg-[rgba(56,189,248,0.16)]"
+              className="grid h-9 w-9 place-items-center rounded-full border border-white/20 bg-black/55 text-white shadow-[0_8px_22px_rgba(0,0,0,.35)] backdrop-blur transition-all hover:border-[rgb(var(--accent-500)/0.6)] hover:bg-[rgb(var(--accent-500)/0.16)]"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -3141,8 +3597,46 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           )}
         </div>
         <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1.5">
-          <span className="rounded-lg border border-[rgba(244,114,182,0.35)] bg-[rgba(244,114,182,0.16)] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#fbcfe8]">osu!</span>
-          {st !== "any" && <span className="rounded-lg border border-white/15 bg-black/50 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-slate-300 backdrop-blur">{st}</span>}
+          <span
+            className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-wider shadow-[0_3px_12px_rgba(0,0,0,.65)] backdrop-blur-sm"
+            style={{
+              backgroundImage: 'linear-gradient(135deg, rgba(244,114,182,0.22), rgba(10,10,18,0.92) 60%)',
+              borderColor: 'rgba(244,114,182,0.5)',
+              color: '#f472b6',
+            }}
+          >
+            osu!
+          </span>
+          {st !== "any" && <span className="rounded-full border border-white/20 bg-[rgba(10,10,18,0.75)] px-3 py-1 text-[11px] font-black uppercase tracking-wider text-white/75 shadow-[0_3px_12px_rgba(0,0,0,.65)] backdrop-blur-sm">{st}</span>}
+          {cardUserRank ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-wider shadow-[0_3px_12px_rgba(0,0,0,.65)] backdrop-blur-sm"
+              style={{
+                backgroundImage: `linear-gradient(135deg, rgba(${rankRgb(cardUserRank)}, 0.22), rgba(10,10,18,0.92) 60%)`,
+                borderColor: `rgba(${rankRgb(cardUserRank)}, 0.5)`,
+              }}
+              aria-label={`Your rank: ${cardUserRank}, mods: ${cardUserRankMods}`}
+              title={`Your rank on ${difficultyLabel}: ${cardUserRank} (${cardUserRankMods})`}
+            >
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: rankDotColor(cardUserRank),
+                  boxShadow: `0 0 9px ${rankDotColor(cardUserRank)}`,
+                }}
+              />
+              <span className="text-white/55">Rank</span>
+              <span style={{ color: rankDotColor(cardUserRank) }}>{cardUserRank}</span>
+              <span className="text-white/25">·</span>
+              <span className="text-white/75">{cardUserRankMods}</span>
+            </span>
+          ) : userRankLoading ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[rgba(10,10,18,0.75)] px-3 py-1 text-[11px] font-black uppercase tracking-wider shadow-[0_3px_12px_rgba(0,0,0,.45)] backdrop-blur-sm animate-pulse" aria-label="Loading rank">
+              <span className="inline-block h-2 w-2 rounded-full bg-white/20" />
+              <span className="h-3 w-8 rounded bg-white/10" />
+              <span className="h-3 w-10 rounded bg-white/10" />
+            </span>
+          ) : null}
         </div>
         <button
           type="button"
@@ -3150,7 +3644,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           aria-label={bookmarked ? `Remove ${bm.Title} from saved maps` : `Save ${bm.Title}`}
           aria-pressed={bookmarked}
           title={bookmarked ? "Remove from Saved Maps" : "Save to Saved Maps"}
-          className={`absolute right-12 top-3 z-20 grid h-7 w-7 place-items-center rounded-lg border bg-black/55 shadow-[0_8px_20px_rgba(0,0,0,.3)] backdrop-blur transition-all ${bookmarked ? "border-[rgba(252,211,77,0.6)] bg-[rgba(251,191,36,0.15)] text-[#fde68a]" : "border-white/20 text-white/70 hover:border-[rgba(252,211,77,0.6)] hover:bg-[rgba(251,191,36,0.1)] hover:text-[#fde68a]"}`}
+          className={`absolute right-12 top-3 z-20 grid h-7 w-7 place-items-center rounded-lg border bg-black/55 shadow-[0_8px_20px_rgba(0,0,0,.3)] backdrop-blur transition-all ${bookmarked ? "border-[rgba(255,61,139,0.55)] bg-[rgba(255,61,139,0.15)] text-[#FFB7D2]" : "border-white/20 text-white/70 hover:border-[rgba(255,61,139,0.55)] hover:bg-[rgba(255,61,139,0.1)] hover:text-[#FFB7D2]"}`}
         >
           <svg width="13" height="15" viewBox="0 0 16 18" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
             <path d="M3 2.5A1.5 1.5 0 0 1 4.5 1h7A1.5 1.5 0 0 1 13 2.5V16l-5-3-5 3V2.5Z" />
@@ -3250,11 +3744,11 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 px-2.5 py-2">
             <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Favs</span>
-            <span className="text-xs font-bold text-[#f9a8d4]">♥ {(bm.FavouriteCount || 0).toLocaleString()}</span>
+            <span className="text-xs font-bold text-white">♥ {(bm.FavouriteCount || 0).toLocaleString()}</span>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-black/20 px-2.5 py-2">
             <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Stars</span>
-            <span className="text-xs font-bold text-[#fcd34d]">★ {stars}</span>
+            <span className="text-xs font-bold text-[#fbbf24]">★ {stars}</span>
           </div>
           <div
             className={`rounded-xl border px-2.5 py-2 ${owned ? "border-[rgba(110,231,183,0.25)] bg-[rgba(110,231,183,0.08)] text-[#6ee7b7]" : "border-white/[0.07] bg-black/20 text-slate-500"}`}
@@ -3274,47 +3768,68 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
             songPickedRef.current = true;
             onDifficultyChange(version);
           }}
+          userRanks={userRanks}
+          userRankModsMap={userRankModsMap}
+          resolvedRankIds={resolvedRankIds}
+          rankModeKey={rankModeKey}
+          rankLookupActive={rankLookupActive}
         />
 
         {/* PP panel - clearly separated so the value is never hidden */}
         <div data-query-pp className="rounded-2xl border border-white/[0.08] bg-black/25 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.04)]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[rgba(252,211,77,0.22)] bg-[rgba(251,191,36,0.08)] text-[13px]">⚡</span>
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[rgba(251,191,36,0.25)] bg-[rgba(251,191,36,0.08)] text-[13px] text-[#fbbf24]">⚡</span>
               {loadingPp ? (
-                <span className="animate-pulse font-mono text-base font-bold text-[#fcd34d] opacity-70">loading…</span>
+                <span className="inline-flex items-center gap-2 animate-pulse" aria-label="Loading PP">
+                  <span className="h-7 w-20 rounded-md bg-[#FF3D8B]/15" />
+                  <span className="h-4 w-8 rounded bg-[#FF3D8B]/10" />
+                </span>
               ) : (
-                <span data-query-pp-value className="font-mono text-[28px] leading-none font-extrabold text-[#fcd34d] drop-shadow-[0_0_10px_rgba(251,191,36,.45)]">{formatPp(ppMax)}pp</span>
+                <span data-query-pp-value className="font-mono text-[28px] leading-none font-extrabold text-[#fbbf24] drop-shadow-[0_0_10px_rgba(251,191,36,.28)]">{formatPp(ppMax)}pp</span>
               )}
               <span className="font-mono text-[10px] text-slate-400">({selectedMod} SS)</span>
             </div>
             <span className="shrink-0 font-mono text-[9px] text-slate-500">
-              {loadingPp ? "…" : hasPp ? `${difficultyLabel} · ${formatPp(ppMax)}pp` : "—"}
+              {loadingPp ? <span className="inline-block h-3 w-16 rounded bg-white/10 animate-pulse align-middle" /> : hasPp ? `${difficultyLabel} · ${formatPp(ppMax)}pp` : "—"}
             </span>
           </div>
           {farmTarget != null && farmMod && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[rgba(252,211,77,0.22)] bg-[rgba(251,191,36,0.07)] px-2 py-1 font-mono text-[9px] text-[#fde68a]">
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[rgba(255,61,139,0.25)] bg-[rgba(255,61,139,0.07)] px-2 py-1 font-mono text-[9px] text-[rgb(var(--accent-soft))]">
               <span title="Best difficulty in this set at 100% accuracy">🌾 {farmMod} 100% best · {loadingPp ? "…" : `${formatPp(farmPpValue)}pp`}</span>
               <span className="shrink-0 text-slate-500">target {farmTarget}pp</span>
             </div>
           )}
-          <div data-query-mods className="mt-2 flex gap-1 overflow-x-auto pb-1">
+          <div ref={modListRef} data-query-mods className="relative isolate mt-2 flex gap-1 overflow-x-auto pb-1">
+            <div
+              aria-hidden="true"
+              data-mod-pill
+              className="pointer-events-none absolute left-0 top-0 z-0 rounded-lg border border-[rgb(var(--accent-500)/0.6)] bg-gradient-to-b from-[rgb(var(--accent-500))] to-[rgb(var(--accent-700))] shadow-[0_0_14px_rgb(var(--accent-500)/.24)]"
+              style={{
+                width: modPillBounds?.width ?? 0,
+                height: modPillBounds?.height ?? 0,
+                opacity: modPillBounds ? 1 : 0,
+                transform: `translate3d(${modPillBounds?.left ?? 0}px, ${modPillBounds?.top ?? 0}px, 0)`,
+                transition: "transform 280ms cubic-bezier(.2, .8, .2, 1), width 220ms ease, height 220ms ease, opacity 100ms ease",
+              }}
+            />
             {visibleMods.map((m) => {
               const value = exactPpFor(exactPp, beatmapId, m);
               return (
                 <button
                   key={m}
                   type="button"
+                  data-selected={selectedMod === m ? "true" : "false"}
                   onClick={(e) => {
                     e.stopPropagation();
                     setCardMod(m);
                   }}
                   aria-label={`Show ${m} PP: ${value == null ? "unavailable" : `${Math.round(value)}pp`}`}
                   title={value == null ? `${m} PP unavailable` : `${m}: ${Math.round(value)}pp exact at 100%`}
-                  className={`flex min-w-[42px] shrink-0 flex-col items-center gap-0.5 whitespace-nowrap rounded-lg border px-1.5 py-1.5 font-mono text-[10px] font-bold transition-all ${modChipStyle(selectedMod === m)}`}
+                  className={`relative z-10 flex min-w-[42px] shrink-0 flex-col items-center gap-0.5 whitespace-nowrap rounded-lg border px-1.5 py-1.5 font-mono text-[10px] font-bold transition-all ${modChipStyle(selectedMod === m)}`}
                 >
                   <span>{m}</span>
-                  <span className="text-[8px] font-mono opacity-80">{loadingPp ? "…" : value == null ? "—" : Math.round(value)}</span>
+                  <span className="text-[8px] font-mono opacity-80">{loadingPp && value == null ? <span className="inline-block h-2 w-6 rounded bg-white/15 animate-pulse align-middle" /> : value == null ? "—" : Math.round(value)}</span>
                 </button>
               );
             })}
@@ -3322,7 +3837,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           {/* Accuracy calculator - real per-difficulty PP from Hinamizawa's calc */}
           <div data-acc-row className="mt-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,.04)]" title="PP for this accuracy, difficulty and mod">
             <div className="flex items-center gap-2">
-              <label className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-white/10 bg-black/25 transition-all duration-200 focus-within:border-[rgba(252,211,77,0.45)] focus-within:bg-[rgba(251,191,36,0.05)]">
+              <label className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-white/10 bg-black/25 transition-all duration-200 focus-within:border-[rgba(255,61,139,0.45)] focus-within:bg-[rgba(255,61,139,0.05)]">
                 <span className="pl-2 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Acc</span>
                 <input
                   type="number"
@@ -3333,12 +3848,12 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
                   onChange={(e) => { e.stopPropagation(); setAccuracy(e.target.value); }}
                   onClick={(e) => e.stopPropagation()}
                   aria-label="Accuracy percent"
-                  className="!h-full !w-auto !min-w-0 !flex-1 !rounded-none !border-0 !bg-transparent !px-2 !py-0 !text-right !font-mono !text-[14px] !font-extrabold !text-amber-100 !outline-none !ring-0"
+                  className="!h-full !w-auto !min-w-0 !flex-1 !rounded-none !border-0 !bg-transparent !px-2 !py-0 !text-right !font-mono !text-[14px] !font-extrabold !text-[#fef3c7] !outline-none !ring-0"
                 />
-                <span className="pr-2 font-mono text-[11px] font-bold text-[#fcd34d] opacity-60">%</span>
+                <span className="pr-2 font-mono text-[11px] font-bold text-[#fbbf24] opacity-80">%</span>
               </label>
-              <div className="min-w-[92px] rounded-lg border border-[rgba(56,189,248,0.18)] bg-[rgba(56,189,248,0.06)] px-2 py-1 text-right">
-                <p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-[#7dd3fc] opacity-60">At acc</p>
+              <div className="min-w-[92px] rounded-lg border border-[rgb(var(--accent-500)/0.18)] bg-[rgb(var(--accent-500)/0.06)] px-2 py-1 text-right">
+                <p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-[rgb(var(--accent-soft))] opacity-60">At acc</p>
                 <p data-query-acc-value className={`font-mono text-[17px] leading-none font-extrabold ${ppTone.text} ${ppTone.glow}`}>
                   {accLoading ? "…" : accPp == null ? "—" : `${Math.round(accPp)} pp`}
                 </p>
@@ -3350,7 +3865,7 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
                   key={v}
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setAccuracy(String(v)); }}
-                  className={`rounded-md border py-0.5 font-mono text-[9px] font-bold transition-all duration-200 ${Number(accuracy) === v ? "border-[rgba(252,211,77,0.4)] bg-[rgba(251,191,36,0.14)] text-[#fef3c7] shadow-[0_0_10px_rgba(251,191,36,.12)]" : "border-white/5 bg-white/[0.02] text-slate-500 hover:border-white/15 hover:text-slate-200"}`}
+                  className={`rounded-md border py-0.5 font-mono text-[9px] font-bold transition-all duration-200 ${Number(accuracy) === v ? "border-[rgb(var(--accent-500)/0.4)] bg-[rgb(var(--accent-500)/0.14)] text-[rgb(var(--accent-soft))] shadow-[0_0_10px_rgb(var(--accent-500)/.12)]" : "border-white/5 bg-white/[0.02] text-slate-500 hover:border-white/15 hover:text-slate-200"}`}
                 >
                   {v}
                 </button>
@@ -3359,27 +3874,61 @@ const BeatmapCard: React.FC<BeatmapCardProps> = ({
           </div>
         </div>
 
-        {/* Actions */}
+        {/* Download choices and actions */}
         <div data-query-actions className="mt-auto grid grid-cols-3 gap-2 pt-1">
-          <button type="button" onClick={(e) => { e.stopPropagation(); window.electron.openUrl(`https://osu.ppy.sh/beatmapsets/${bm.SetId}`); }} aria-label="Open on website" className={`${actionButtonClass} ${pinkActionAccent}`}>
-            <ActionShine />
-            <ActionContent icon={<ActionIconChip name="website" tone="pink" />}>Website</ActionContent>
-          </button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); onViewDetails(); }} aria-label="View Details" className={`${actionButtonClass} ${pinkActionAccent}`}>
-            <ActionShine />
-            <ActionContent icon={<ActionIconChip name="details" tone="pink" />}>View Details</ActionContent>
-          </button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); onDownload(); }} aria-label="Download Map" className={`${actionButtonClass} ${pinkActionAccent}`}>
-            <ActionShine />
-            <ActionContent icon={<ActionIconChip name="download" tone="pink" pulsing={isDownloading} />}>Download Map</ActionContent>
-          </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); window.electron.openUrl(`https://osu.ppy.sh/beatmapsets/${bm.SetId}`); }} aria-label="Open on website" className={`${actionButtonClass} ${pinkActionAccent}`}>
+              <ActionShine />
+              <ActionContent icon={<ActionIconChip name="website" tone="pink" />}>Website</ActionContent>
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); onViewDetails(); }} aria-label="View Details" className={`${actionButtonClass} ${pinkActionAccent}`}>
+              <ActionShine />
+              <ActionContent icon={<ActionIconChip name="details" tone="pink" />}>View Details</ActionContent>
+            </button>
+            <div className="relative min-w-0">
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onDownload(); }}
+                aria-label="Download Map"
+                className={`${actionButtonClass} ${pinkActionAccent} ${hasVideo ? "!pr-8 !text-[10px]" : ""}`}
+              >
+                <ActionShine />
+                {hasVideo ? (
+                  <span className="relative z-10">Download</span>
+                ) : (
+                  <ActionContent icon={<ActionIconChip name="download" tone="pink" pulsing={isDownloading} />}>Download Map</ActionContent>
+                )}
+              </button>
+              {hasVideo && (
+                <>
+                  <button
+                    type="button"
+                    ref={videoTriggerRef}
+                    onClick={(e) => { e.stopPropagation(); setVideoMenuOpen((open) => !open); }}
+                    aria-label={`Video options, currently ${cardVideoMode === "with" ? "Keep video" : "Skip video"}`}
+                    aria-expanded={videoMenuOpen}
+                    aria-controls={`query-video-mode-${bm.SetId}`}
+                    title={`Video: ${cardVideoMode === "with" ? "Keep" : "Skip"}`}
+                    className="absolute right-0 top-0 z-20 grid h-9 w-7 place-items-center rounded-r-xl border-l border-[rgb(var(--accent-500)/.85)] bg-[rgb(var(--accent-500)/.3)] text-white shadow-[inset_0_0_0_1px_rgb(var(--accent-500)/.15)] transition hover:bg-[rgb(var(--accent-500)/.5)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[rgb(var(--accent-500))]"
+                  >
+                    <span aria-hidden="true">🎬</span>
+                  </button>
+                  {videoMenuOpen && (
+                    <div
+                      id={`query-video-mode-${bm.SetId}`}
+                      ref={videoPickerRef}
+                    >
+                      <VideoModePicker
+                        value={cardVideoMode}
+                        onChange={setCardVideoMode}
+                        compact
+                        className="query-video-mode-picker absolute bottom-full right-0 z-30 mb-2 !flex-nowrap !border-[rgb(var(--accent-500)/.95)] !bg-[var(--brand-navy)] !px-3 !py-2 !shadow-[0_0_18px_rgb(var(--accent-500)/.3)]"
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
         </div>
-        <VideoModeCardControl
-          hasVideo={hasVideo}
-          value={cardVideoMode}
-          onChange={setCardVideoMode}
-          className="mt-2"
-        />
         <div data-query-utilities className="mt-1.5 grid grid-cols-3 gap-1.5">
           <button
             type="button"
@@ -3463,6 +4012,10 @@ type BeatmapDetailsModalProps = {
   /** Lets the details modal change the card's selected difficulty too. */
   onSelectDifficulty?: (version: string) => void;
   hasVideo: boolean;
+  /** beatmapId -> best grade (SS/S/A/B/C/D) for the player's top-100/recent/live lookups. */
+  userRanks: Map<number, string>;
+  /** beatmapId -> mods used for that grade, e.g. "HDDT". */
+  userRankMods: Map<number, string>;
 };
 
 const formatLength = (seconds: number) => {
@@ -3482,6 +4035,8 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
   onDownloadSong,
   onSelectDifficulty,
   hasVideo,
+  userRanks,
+  userRankMods,
 }) => {
   const [modalVideoMode, setModalVideoMode] = useVideoMode(setId);
   const initialVersion = selectedDifficultyVersion || difficulties[0]?.Version || "Standard";
@@ -3492,6 +4047,8 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
   };
   const primary = difficulties[0];
   const chosen = difficulties.find((d) => (d.Version || "Standard") === version) || primary;
+  const modalUserRank = chosen?.Id ? userRanks.get(chosen.Id) : undefined;
+  const modalUserRankMods = chosen?.Id ? userRankMods.get(chosen.Id) : undefined;
   const sortedDifficulties = useMemo(
     () => [...difficulties].sort((a, b) => Number(a.Stars || 0) - Number(b.Stars || 0)),
     [difficulties],
@@ -3576,7 +4133,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
   }, [setSongs, chosen?.Id, chosen?.Version]);
 
   const chosenSongKey = `${setId}:${chosen?.Id || chosen?.Version || "set"}`;
-  const chosenSongPlaying = !songPlayer.loading && songPlayer.key === chosenSongKey;
+  const chosenSongPlaying = !songPlayer.loading && !songPlayer.paused && songPlayer.key === chosenSongKey;
   const chosenSongBuffering = songPlayer.loading && songPlayer.key === chosenSongKey;
 
   const playChosenSong = async () => {
@@ -3638,7 +4195,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d16] via-[#0d0d16]/55 to-transparent" />
           <div className="absolute left-6 top-5 flex items-center gap-2">
-            <span className="rounded bg-pink-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#041018]">{statusName(primary.Approved)}</span>
+            <span className="rounded bg-pink-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1A1030]">{statusName(primary.Approved)}</span>
             <span className="rounded border border-white/20 bg-black/50 px-2 py-0.5 font-mono text-[10px] text-slate-200">Set {setId}</span>
             {owned && <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">Owned</span>}
           </div>
@@ -3677,15 +4234,40 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-white">Difficulties</h3>
-              <span className="font-mono text-[10px] text-slate-500">Current: {chosen?.Version || "Standard"} · ID {chosen?.Id || "—"}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {modalUserRank && (
+                  <span
+                    className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(0,0,0,.7)] backdrop-blur-sm"
+                    style={{
+                      backgroundImage: `linear-gradient(135deg, rgba(${rankRgb(modalUserRank)}, 0.22), rgba(10,10,18,0.92) 60%)`,
+                      borderColor: `rgba(${rankRgb(modalUserRank)}, 0.5)`,
+                    }}
+                    title={`Your rank on ${chosen?.Version || "Standard"}: ${modalUserRank} (${modalUserRankMods || "NM"})`}
+                  >
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{
+                        backgroundColor: rankDotColor(modalUserRank),
+                        boxShadow: `0 0 11px ${rankDotColor(modalUserRank)}`,
+                      }}
+                    />
+                    <span className="text-white/55">Rank</span>
+                    <span style={{ color: rankDotColor(modalUserRank) }}>{modalUserRank}</span>
+                    <span className="text-white/25">·</span>
+                    <span className="text-white/75">{modalUserRankMods || "NM"}</span>
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-slate-500">Current: {chosen?.Version || "Standard"} · ID {chosen?.Id || "—"}</span>
+              </div>
             </div>
             <div className="overflow-hidden rounded-xl border border-white/10">
               <table className="w-full border-collapse font-mono text-[10px]">
                 <thead className="bg-white/[0.04] text-slate-500">
                   <tr>
                     <th className="px-3 py-2 text-left">Version</th>
+                    <th className="px-2 py-2 text-right">Rank</th>
                     <th className="px-2 py-2 text-right">Stars</th>
                     <th className="px-2 py-2 text-right">HP</th>
                     <th className="px-2 py-2 text-right">CS</th>
@@ -3699,6 +4281,8 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                     const name = d.Version || "Standard";
                     const active = name === version;
                     const pp = exactPpFor(exactPp, d.Id, "NM");
+                    const rowRank = d.Id ? userRanks.get(d.Id) : undefined;
+                    const rowRankMods = d.Id ? userRankMods.get(d.Id) : undefined;
                     return (
                       <tr
                         key={`${d.Id}-${name}`}
@@ -3706,7 +4290,28 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                         className={`cursor-pointer border-t border-white/[0.06] transition-colors ${active ? "bg-pink-500/15 text-pink-200" : "text-slate-300 hover:bg-white/[0.05]"}`}
                       >
                         <td className="max-w-[220px] truncate px-3 py-2 text-left">{name}</td>
-                        <td className="px-2 py-2 text-right text-amber-300">{Number(d.Stars || 0).toFixed(2)}</td>
+                        <td className="px-2 py-2 text-right">
+                          {rowRank ? (
+                            <span
+                              className="inline-flex items-center gap-1.5 text-[12px] font-black uppercase tracking-wider"
+                              title={`Your rank on ${name}: ${rowRank} (${rowRankMods || "NM"})`}
+                            >
+                              <span
+                                className="inline-block h-2 w-2 rounded-full"
+                                style={{
+                                  backgroundColor: rankDotColor(rowRank),
+                                  boxShadow: `0 0 8px ${rankDotColor(rowRank)}`,
+                                }}
+                              />
+                              <span style={{ color: rankDotColor(rowRank) }}>{rowRank}</span>
+                              <span className="text-white/30">·</span>
+                              <span className="text-white/60">{rowRankMods || "NM"}</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">—</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-2 text-right text-pink-200">{Number(d.Stars || 0).toFixed(2)}</td>
                         <td className="px-2 py-2 text-right">{d.Hp}</td>
                         <td className="px-2 py-2 text-right">{d.Cs}</td>
                         <td className="px-2 py-2 text-right">{d.Od}</td>
@@ -3755,7 +4360,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                       type="button"
                       onClick={() => void playChosenSong()}
                       disabled={chosenSongBuffering}
-                      className={`rounded-lg border px-3 py-1.5 font-mono text-[10px] font-bold transition-colors disabled:opacity-60 ${chosenSongPlaying ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-cyan-400/10 text-cyan-200 hover:bg-cyan-400/20"}`}
+                      className={`rounded-lg border px-3 py-1.5 font-mono text-[10px] font-bold transition-colors disabled:opacity-60 ${chosenSongPlaying ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-[#FF3D8B]/10 text-pink-100 hover:bg-cyan-400/20"}`}
                     >
                       {chosenSongBuffering ? "Loading." : chosenSongPlaying ? "Stop" : "Play"}
                     </button>
@@ -3763,19 +4368,19 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                       type="button"
                       onClick={() => void saveSongFile(chosen?.Id, chosen?.Version)}
                       disabled={!!songDownloading}
-                      className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-3 py-1.5 font-mono text-[10px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
+                      className="rounded-lg border border-cyan-400/25 bg-[#FF3D8B]/10 px-3 py-1.5 font-mono text-[10px] font-bold text-pink-100 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
                     >
                       {songDownloading === "chosen" ? "Downloading." : "Download"}
                     </button>
                   </div>
 
                   {songsNeedArchive && !songGroups.length && (
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-2 py-1.5">
-                      <span className="text-[10px] text-amber-200/80">This set is not in your osu! folder, so its song names come from the map package.</span>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FF3D8B]/20 bg-[#FF3D8B]/[0.06] px-2 py-1.5">
+                      <span className="text-[10px] text-pink-200/80">This set is not in your osu! folder, so its song names come from the map package.</span>
                       <button
                         type="button"
                         onClick={() => void loadSetSongs(true)}
-                        className="rounded-md border border-amber-300/30 bg-amber-300/10 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-100 transition-colors hover:bg-amber-300/20"
+                        className="rounded-md border border-[#FF3D8B]/30 bg-[#FF3D8B]/10 px-2 py-0.5 font-mono text-[9px] font-bold text-pink-100 transition-colors hover:bg-[#FF3D8B]/20"
                       >
                         Load songs
                       </button>
@@ -3795,7 +4400,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                               type="button"
                               onClick={() => void playGroupSong(group)}
                               disabled={buffering}
-                              className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold transition-colors disabled:opacity-60 ${playing ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-cyan-400/10 text-cyan-200 hover:bg-cyan-400/20"}`}
+                              className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold transition-colors disabled:opacity-60 ${playing ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/25" : "border-cyan-400/25 bg-[#FF3D8B]/10 text-pink-100 hover:bg-cyan-400/20"}`}
                             >
                               {buffering ? "..." : playing ? "Stop" : "Play"}
                             </button>
@@ -3803,7 +4408,7 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
                               type="button"
                               onClick={() => void saveSongFile(group.entries[0]?.beatmapId || undefined, group.entries[0]?.version || undefined, group.audio)}
                               disabled={!!songDownloading}
-                              className="shrink-0 rounded-md border border-cyan-400/25 bg-cyan-400/10 px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
+                              className="shrink-0 rounded-md border border-cyan-400/25 bg-[#FF3D8B]/10 px-2 py-0.5 font-mono text-[9px] font-bold text-pink-100 transition-colors hover:bg-cyan-400/20 disabled:opacity-60"
                             >
                               {songDownloading === group.audio ? "..." : "Save"}
                             </button>
@@ -3824,9 +4429,9 @@ const BeatmapDetailsModal: React.FC<BeatmapDetailsModalProps> = ({
           />
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void openInOsuClient(setId, chosen?.Id, chosen?.Version)} className="rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-4 py-2 font-mono text-[11px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20">Open in osu!</button>
-            <button type="button" onClick={() => void saveSong()} className="rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-4 py-2 font-mono text-[11px] font-bold text-cyan-200 transition-colors hover:bg-cyan-400/20">Download song</button>
-            <button type="button" onClick={onDownload} className="rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 px-4 py-2 font-mono text-[11px] font-bold text-[#041018] shadow-[0_0_20px_rgba(255,107,157,.3)] transition-all hover:from-pink-400 hover:to-purple-500">Download map</button>
+            <button type="button" onClick={() => void openInOsuClient(setId, chosen?.Id, chosen?.Version)} className="rounded-xl border border-cyan-400/25 bg-[#FF3D8B]/10 px-4 py-2 font-mono text-[11px] font-bold text-pink-100 transition-colors hover:bg-cyan-400/20">Open in osu!</button>
+            <button type="button" onClick={() => void saveSong()} className="rounded-xl border border-cyan-400/25 bg-[#FF3D8B]/10 px-4 py-2 font-mono text-[11px] font-bold text-pink-100 transition-colors hover:bg-cyan-400/20">Download song</button>
+            <button type="button" onClick={onDownload} className="rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 px-4 py-2 font-mono text-[11px] font-bold text-[#1A1030] shadow-[0_0_20px_rgba(255,107,157,.3)] transition-all hover:from-pink-400 hover:to-purple-500">Download map</button>
           </div>
         </div>
       </div>

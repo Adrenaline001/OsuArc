@@ -1,4 +1,6 @@
 ﻿import axios from "axios";
+import fs from "fs";
+import path from "path";
 import { Node } from "../../models/filter";
 import { BeatmapDetails, DownloadDetails, QueryOrder } from "../../models/api";
 import { E, serverUri } from "./main";
@@ -57,16 +59,117 @@ const findUnsupportedFilterFields = (node: Node): string[] => {
 };
 
 // Cache full filter responses so identical searches / re-opening a page are instant.
-// The /v2/filter payload is ~11 MB and the server takes several seconds, so caching
-// is the biggest speed win. Keyed by the query tree + ordering, with a TTL.
-const filterCache = new Map<string, { at: number; res: FilterResponseV2 }>();
+// The /v2/filter payload is now ~17 MB (328k difficulties) and takes ~16s to build,
+// so reusing a prior result is by far the biggest speed win. Kept in memory for the
+// session and on disk so an app restart does not have to fetch the whole catalog.
+type FilterCacheEntry = { at: number; res: FilterResponseV2 };
+const filterCache = new Map<string, FilterCacheEntry>();
 const filterInFlight = new Map<string, Promise<FilterResponseV2>>();
 const FILTER_CACHE_TTL_MS = 10 * 60 * 1000;
 const FILTER_CACHE_MAX = 12;
 
+const DISK_FILTER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const DISK_FILTER_CACHE_MAX = 4;
+let diskFilterCache: Map<string, FilterCacheEntry> | null = null;
+let diskFilterCachePath: string | null = null;
+
+const getDiskFilterCachePath = (): string | null => {
+  if (diskFilterCachePath) return diskFilterCachePath;
+  try {
+    const userData = getElectron()?.app?.getPath?.("userData");
+    if (!userData) return null;
+    diskFilterCachePath = path.join(userData, "osuarc-filter-cache.json");
+    return diskFilterCachePath;
+  } catch {
+    return null;
+  }
+};
+
+const loadDiskFilterCache = (): Map<string, FilterCacheEntry> => {
+  if (diskFilterCache) return diskFilterCache;
+  diskFilterCache = new Map();
+  const file = getDiskFilterCachePath();
+  if (!file) return diskFilterCache;
+  try {
+    if (!fs.existsSync(file)) return diskFilterCache;
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, FilterCacheEntry>;
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed || {})) {
+      if (
+        entry && typeof entry.at === "number" &&
+        entry.res && Array.isArray(entry.res.Ids) && Array.isArray(entry.res.SetIds) && entry.res.SizeMap &&
+        now - entry.at < DISK_FILTER_CACHE_TTL_MS
+      ) {
+        diskFilterCache.set(key, entry);
+      }
+    }
+  } catch {
+    // A corrupt/stale cache is harmless - the next successful query rewrites it.
+    diskFilterCache = new Map();
+  }
+  return diskFilterCache;
+};
+
+const writeDiskFilterCache = () => {
+  const file = getDiskFilterCachePath();
+  if (!file || !diskFilterCache) return;
+  try {
+    const newest = Array.from(diskFilterCache.entries())
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, DISK_FILTER_CACHE_MAX);
+    const payload: Record<string, FilterCacheEntry> = {};
+    for (const [key, entry] of newest) payload[key] = entry;
+    fs.writeFileSync(file, JSON.stringify(payload));
+  } catch {
+    // Cache is best-effort (e.g. read-only userData); never break a search over it.
+  }
+};
+
+const setDiskFilterCache = (key: string, res: FilterResponseV2) => {
+  // Per-page detail lookups are small and numerous; only persist real filter results.
+  if (key.startsWith("page-sets:")) return;
+  const cache = loadDiskFilterCache();
+  cache.set(key, { at: Date.now(), res });
+  const oldest = Array.from(cache.entries()).sort((a, b) => a[1].at - b[1].at);
+  while (oldest.length > DISK_FILTER_CACHE_MAX) {
+    const evicted = oldest.shift();
+    if (evicted) cache.delete(evicted[0]);
+  }
+  writeDiskFilterCache();
+};
+
 let currentQueryOrder: QueryOrder | undefined;
 
-const filterCacheKey = (node: Node, limit?: number, order?: QueryOrder) => JSON.stringify({ node, limit: limit || null, order: order || null });
+// The renderer assigns a fresh nanoid() to every rule id, so the raw query tree
+// is never byte-identical between searches even when the filters are identical.
+// Remap ids to stable positional values (and rewrite connector.not references)
+// so the cache actually hits. Server requests still use the original tree.
+const normalizeNodeIds = (node: Node): Node => {
+  const idMap = new Map<string, string>();
+  let counter = 0;
+  const walk = (n: Node): Node => {
+    const newId = `n${counter++}`;
+    if (n.id) idMap.set(n.id, newId);
+    // Walk children first so connector.not can reference any descendant id.
+    const children = n.group ? n.group.children.map(walk) : undefined;
+    const group = n.group ? {
+      connector: {
+        ...n.group.connector,
+        not: (n.group.connector.not || []).map((id) => idMap.get(id) || id),
+      },
+      children: children || [],
+    } : undefined;
+    return {
+      id: newId,
+      ...(group ? { group } : {}),
+      ...(n.rule ? { rule: n.rule } : {}),
+    };
+  };
+  return walk(node);
+};
+
+const filterCacheKey = (node: Node, limit?: number, order?: QueryOrder) =>
+  JSON.stringify({ node: normalizeNodeIds(node), limit: limit || null, order: order || null });
 
 // Curated playstyle collections still contain some maps that the filter server
 // classifies as Stream or Farm. Exclude those native columns so Jump/Single Tap
@@ -131,6 +234,16 @@ const getFilterResult = async (body: any, key: string, force = false): Promise<F
   const pending = filterInFlight.get(key);
   if (pending) return pending;
 
+  // Reuse a result saved by a previous app session. This is what makes the
+  // "Loading beatmaps from the server…" wait disappear after the first search.
+  if (!force) {
+    const disk = loadDiskFilterCache().get(key);
+    if (disk) {
+      setFilterCache(key, disk.res);
+      return disk.res;
+    }
+  }
+
   // Do NOT set Accept-Encoding manually: axios then hands back the raw compressed
   // bytes as a string instead of parsed JSON, which breaks the response shape.
   const request = axios
@@ -144,6 +257,7 @@ const getFilterResult = async (body: any, key: string, force = false): Promise<F
         throw new Error("The filter server returned an unexpected response. Please retry.");
       }
       setFilterCache(key, data);
+      setDiskFilterCache(key, data);
       return data;
     })
     .finally(() => filterInFlight.delete(key));
@@ -502,35 +616,45 @@ export const handleGetBeatmapPpAll = async (
   const valid = Array.from(new Set(beatmapIds.filter((id) => Number.isFinite(id) && id > 0))).slice(0, 100);
   if (!valid.length) return {};
   const out: Record<string, Record<string, BeatmapExactPpInfo>> = {};
+  const pending: number[] = [];
 
-  await Promise.all(valid.map(async (id) => {
+  for (const id of valid) {
     const cached = exactBeatmapPpCache.get(id);
     if (!force && cached && Date.now() - cached.at < EXACT_PP_TTL_MS) {
       out[String(id)] = cached.value;
-      return;
+    } else {
+      pending.push(id);
     }
-    try {
-      const res = await axios.get<any>(`${HINAMIZAWA_BASE}/v3/osu/pp/${id}/all`, {
-        headers: { Accept: "application/json", "User-Agent": "osuarc/1.3.0" },
-        timeout: 8000,
-        validateStatus: (s) => s >= 200 && s < 300,
-      });
-      const mapped: Record<string, BeatmapExactPpInfo> = {};
-      for (const [mod, value] of Object.entries<any>(res.data?.mods || {})) {
-        mapped[mod] = {
-          pp: typeof value?.pp === "number" && Number.isFinite(value.pp) ? value.pp : null,
-          stars: typeof value?.stars === "number" && Number.isFinite(value.stars) ? value.stars : null,
-        };
-      }
-      if (Object.keys(mapped).length) {
-        exactBeatmapPpCache.set(id, { at: Date.now(), value: mapped });
-        out[String(id)] = mapped;
-      }
-    } catch {
-      // Leave this beatmap out; the UI keeps it in a loading state until a retry.
-    }
-  }));
+  }
 
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < pending.length) {
+      const id = pending[cursor++];
+      try {
+        const res = await axios.get<any>(`${HINAMIZAWA_BASE}/v3/osu/pp/${id}/all`, {
+          headers: { Accept: "application/json", "User-Agent": "osuarc/1.3.0" },
+          timeout: 8000,
+          validateStatus: (s) => s >= 200 && s < 300,
+        });
+        const mapped: Record<string, BeatmapExactPpInfo> = {};
+        for (const [mod, value] of Object.entries<any>(res.data?.mods || {})) {
+          mapped[mod] = {
+            pp: typeof value?.pp === "number" && Number.isFinite(value.pp) ? value.pp : null,
+            stars: typeof value?.stars === "number" && Number.isFinite(value.stars) ? value.stars : null,
+          };
+        }
+        if (Object.keys(mapped).length) {
+          exactBeatmapPpCache.set(id, { at: Date.now(), value: mapped });
+          out[String(id)] = mapped;
+        }
+      } catch {
+        // Leave this beatmap out; the UI keeps it in a loading state until a retry.
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(8, pending.length) }, () => worker()));
   return out;
 };
 
@@ -574,11 +698,33 @@ export const handleGetBeatmapPp = async (event: E, setIds: number[], mods = "NM"
   }
 };
 
-// Real per-difficulty PP at an arbitrary accuracy, from Hinamizawa's pp-calc
+// Real per-difficulty PP (+ mod star rating) at an arbitrary accuracy, from Hinamizawa's pp-calc
 // (rosu-pp engine). No approximation: this is the same calculator the site uses.
-const accuracyPpCache = new Map<string, number | null>();
+export interface BeatmapCalcInfo {
+  pp: number | null;
+  stars: number | null;
+}
+const accuracyPpCache = new Map<string, BeatmapCalcInfo | null>();
 
-export const handleGetAccuracyPp = async (event: E, beatmapId: number, accuracy: number, mods = "NM"): Promise<number | null> => {
+const baseStarCache = new Map<number, number | null>();
+
+const fetchBaseStars = async (id: number): Promise<number | null> => {
+  if (baseStarCache.has(id)) return baseStarCache.get(id)!;
+  try {
+    const res = await axios.get<any>(`${HINAMIZAWA_BASE}/api/v2/b/${id}`, {
+      headers: { Accept: "application/json", "User-Agent": "osuarc/1.3.0" },
+      timeout: 8000,
+    });
+    const sr = Number(res.data?.difficulty_rating);
+    const value = Number.isFinite(sr) && sr > 0 ? sr : null;
+    baseStarCache.set(id, value);
+    return value;
+  } catch {
+    return null;
+  }
+};
+
+export const handleGetAccuracyPp = async (event: E, beatmapId: number, accuracy: number, mods = "NM"): Promise<BeatmapCalcInfo | null> => {
   const id = Math.round(Number(beatmapId));
   const acc = Math.min(100, Math.max(0, Number(accuracy)));
   if (!Number.isFinite(id) || id <= 0 || !Number.isFinite(acc)) return null;
@@ -591,9 +737,19 @@ export const handleGetAccuracyPp = async (event: E, beatmapId: number, accuracy:
       headers: { Accept: "application/json", "User-Agent": "osuarc/1.3.0" },
       timeout: 8000,
     });
-    const pp = Number(res.data?.pp?.total);
-    const value = Number.isFinite(pp) && pp >= 0 ? pp : null;
-    if (value !== null) accuracyPpCache.set(key, value);
+    const ppNum = Number(res.data?.pp?.total);
+    let starsNum = Number(res.data?.difficulty?.stars);
+    // For no-star-changing mods, prefer official beatmap difficulty_rating (matches in-game).
+    const hasStarMod = /HR|DT|HT|NC|EZ/.test(safeMods);
+    if (!hasStarMod) {
+      const base = await fetchBaseStars(id);
+      if (typeof base === "number") starsNum = base;
+    }
+    const value: BeatmapCalcInfo = {
+      pp: Number.isFinite(ppNum) && ppNum >= 0 ? ppNum : null,
+      stars: Number.isFinite(starsNum) && starsNum > 0 ? starsNum : null,
+    };
+    if (value.pp !== null || value.stars !== null) accuracyPpCache.set(key, value);
     return value;
   } catch {
     return null;

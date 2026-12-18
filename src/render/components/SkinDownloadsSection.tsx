@@ -117,12 +117,12 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
             >
               <DeleteOutlineIcon fontSize="small" /> {clearing ? "Clearing…" : "Clear"}
             </button>
-            {showCollectorSkins && <Link to="/skins" className="rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20">Browse Skins</Link>}
+            {showCollectorSkins && <Link to="/skins" className="rounded-xl border border-cyan-300/25 bg-[#FF3D8B]/10 px-3.5 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20">Browse Skins</Link>}
           </div>
         </div>
         {!!counts.downloading && (
-          <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] px-3 py-2.5" role="status" aria-live="polite">
-            <CircularProgress size={16} thickness={5} sx={{ color: "#67e8f9" }} />
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#FF3D8B]/25 bg-cyan-400/[0.06] px-3 py-2.5" role="status" aria-live="polite">
+            <CircularProgress size={16} thickness={5} sx={{ color: "#FF6FA8" }} />
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold text-cyan-100">
                 Downloading {counts.downloading} skin{counts.downloading === 1 ? "" : "s"}…
@@ -133,7 +133,7 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
                   height: 4,
                   borderRadius: 999,
                   backgroundColor: "rgba(103, 232, 249, 0.12)",
-                  "& .MuiLinearProgress-bar": { borderRadius: 999, backgroundColor: "#67e8f9" },
+                  "& .MuiLinearProgress-bar": { borderRadius: 999, backgroundColor: "#FF6FA8" },
                 }}
               />
             </div>
@@ -166,7 +166,7 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
         <div className="px-5 py-10 text-center text-sm text-slate-500 animate-pulse">Loading skin library…</div>
       ) : !records.length ? (
         <div className="px-5 py-10 text-center">
-          <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
+          <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl border border-[#FF3D8B]/25 bg-[#FF3D8B]/10 text-cyan-300">
             <ImageIcon />
           </div>
           <p className="text-sm font-semibold text-white">{counts.all ? `No ${filter} skins to show.` : "No skins downloaded yet"}</p>
@@ -183,8 +183,8 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
                     <p className="truncate text-sm font-semibold text-white" title={record.name}>
                       {record.name}{record.version ? ` v${record.version}` : ""}
                     </p>
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${record.status === "downloading" ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-200" : record.installed ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-200" : "border-amber-400/20 bg-amber-400/10 text-amber-200"}`}>
-                      {record.status === "downloading" ? <CircularProgress size={10} thickness={6} sx={{ color: "#a5f3fc" }} /> : record.installed ? <CheckCircleOutlineIcon fontSize="inherit" /> : <WarningAmberIcon fontSize="inherit" />}
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${record.status === "downloading" ? "border-[#FF3D8B]/25 bg-[#FF3D8B]/10 text-pink-100" : record.installed ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-200" : "border-[#FF3D8B]/20 bg-[#FF3D8B]/10 text-pink-200"}`}>
+                      {record.status === "downloading" ? <CircularProgress size={10} thickness={6} sx={{ color: "#FF9CC2" }} /> : record.installed ? <CheckCircleOutlineIcon fontSize="inherit" /> : <WarningAmberIcon fontSize="inherit" />}
                       {record.status === "downloading" ? "DOWNLOADING" : record.installed ? "OWNED" : "NOT OWNED"}
                     </span>
                   </div>
@@ -199,7 +199,7 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
                         height: 3,
                         borderRadius: 999,
                         backgroundColor: "rgba(103, 232, 249, 0.12)",
-                        "& .MuiLinearProgress-bar": { borderRadius: 999, backgroundColor: "#67e8f9" },
+                        "& .MuiLinearProgress-bar": { borderRadius: 999, backgroundColor: "#FF6FA8" },
                       }}
                     />
                   )}
@@ -209,7 +209,7 @@ export const SkinDownloadsSection = ({ embedded = false }: { embedded?: boolean 
                     type="button"
                     disabled={!!busyPath || !!counts.downloading || record.status === "downloading"}
                     onClick={() => void runInstall(record)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20 disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/25 bg-[#FF3D8B]/10 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20 disabled:opacity-40"
                   >
                     <PlayArrowIcon fontSize="small" /> {busy && busyPath.endsWith(":install") ? "Installing…" : "Install"}
                   </button>

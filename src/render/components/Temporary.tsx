@@ -87,7 +87,7 @@ export const Temporary = () => {
       <div className="flex items-start justify-between gap-6 mb-6 relative">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 grid place-items-center text-[#041018] shadow-[0_0_24px_rgba(34,211,238,.3)]">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#FF6FA8] to-[#FF3D8B] grid place-items-center text-[#041018] shadow-[0_0_24px_rgb(var(--accent-500)/.3)]">
               <DownloadIcon style={{ fontSize: 26 }} />
             </div>
             <div>
@@ -103,7 +103,7 @@ export const Temporary = () => {
             <svg width="88" height="88" viewBox="0 0 88 88" className="relative -rotate-90">
               <circle cx="44" cy="44" r="36" stroke="rgba(255,255,255,.08)" strokeWidth="8" fill="none" />
               <circle cx="44" cy="44" r="36" stroke="url(#dlgrad)" strokeWidth="8" fill="none" strokeLinecap="round" strokeDasharray={`${Math.min(tempCount, 100) * 2.26} 226`} className="transition-all duration-500" />
-              <defs><linearGradient id="dlgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#22d3ee"/><stop offset="100%" stopColor="#3b82f6"/></linearGradient></defs>
+              <defs><linearGradient id="dlgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="rgb(var(--accent-500))"/><stop offset="100%" stopColor="rgb(var(--accent-700))"/></linearGradient></defs>
             </svg>
             <div className="absolute inset-0 grid place-items-center">
               <DownloadIcon className="text-cyan-300" style={{ fontSize: 30 }} />
@@ -122,14 +122,14 @@ export const Temporary = () => {
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
               <FolderOpenIcon fontSize="small" className="text-cyan-300"/>
               Temporary Download Folder
-              <span className={`ml-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${osuClientMode === "lazer" ? "border-cyan-400/30 text-cyan-200 bg-cyan-500/10" : "border-pink-400/30 text-pink-200 bg-pink-500/10"}`}>
+              <span className={`ml-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${osuClientMode === "lazer" ? "border-cyan-400/30 text-pink-100 bg-cyan-500/10" : "border-pink-400/30 text-pink-200 bg-pink-500/10"}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${osuClientMode === "lazer" ? "bg-cyan-400" : "bg-pink-400"}`} />
                 {osuClientMode === "lazer" ? "osu!lazer" : "osu!stable"}
               </span>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate-400 font-medium">Enabled</span>
-              <Switch aria-label="Enable temporary download folder" checked={temp} onChange={handleToggle} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} />
+              <Switch aria-label="Enable temporary download folder" checked={temp} onChange={handleToggle} onColor="rgb(var(--accent-500))" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} />
             </div>
           </div>
           <div className="flex gap-2 items-center">
@@ -143,7 +143,7 @@ export const Temporary = () => {
         <div className="rounded-2xl border border-white/[0.08] bg-black/30 p-5 shadow-[0_20px_40px_rgba(0,0,0,.35)] backdrop-blur-md">
           <div className="flex items-start justify-between gap-4 mb-5">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-500 grid place-items-center text-[#041018] shadow-[0_0_12px_rgba(34,211,238,.4)]">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FF6FA8] to-[#FF3D8B] grid place-items-center text-[#041018] shadow-[0_0_12px_rgb(var(--accent-500)/.4)]">
                 <DownloadIcon fontSize="small" />
               </div>
               <div className="min-w-0">
@@ -179,7 +179,7 @@ export const Temporary = () => {
             </div>
             <div
               className={`relative rounded-xl border p-4 transition-all duration-300 ${osuClientMode === "lazer"
-                ? "border-cyan-400/35 bg-cyan-500/[0.06] shadow-[0_0_24px_rgba(34,211,238,.15)]"
+                ? "border-cyan-400/35 bg-cyan-500/[0.06] shadow-[0_0_24px_rgb(var(--accent-500)/.15)]"
                 : "border-white/[0.06] bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"}`}
             >
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -210,8 +210,8 @@ export const Temporary = () => {
             <Tooltip title="Automatically move downloads from the temp folder to your songs folder when downloads are finished." />
           </div>
           <div className="flex items-center gap-3">
-            {!isWindows && <span className="text-xs text-amber-300/80">Non-Windows</span>}
-            <Switch aria-label="Automatically transfer finished downloads to the Songs folder" checked={tempAuto} onChange={handleSetTempAuto} onColor="#22d3ee" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} disabled={!temp} />
+            {!isWindows && <span className="text-xs text-pink-200/80">Non-Windows</span>}
+            <Switch aria-label="Automatically transfer finished downloads to the Songs folder" checked={tempAuto} onChange={handleSetTempAuto} onColor="rgb(var(--accent-500))" offColor="#334155" uncheckedIcon={false} checkedIcon={false} height={24} width={46} handleDiameter={18} disabled={!temp} />
           </div>
         </div>
 

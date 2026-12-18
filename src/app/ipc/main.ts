@@ -62,7 +62,7 @@ import { handleSaveImage } from "./images";
 import { handleGetBeatmapSetVideos } from "./video";
 import { handleGetFarmIndex } from "./farmIndex";
 import { handleDownloadSong, handleGetSetSongs, handleGetSongAudio, handleGetSongStatus } from "./audio";
-import { clearOsuProfileCaches, handleGetOsuProfile } from "./osuProfile";
+import { clearOsuProfileCaches, handleGetBeatmapPlayRanks, handleGetOsuProfile } from "./osuProfile";
 import {
   clearSkinCaches,
   handleActivateSkin,
@@ -89,6 +89,7 @@ loadClientId()
 
 ipcMain.on("quit", () => app.quit());
 ipcMain.handle("get-version", () => app.getVersion())
+ipcMain.handle("is-packaged", () => app.isPackaged)
 ipcMain.handle("check-for-updates", () => checkForUpdates())
 ipcMain.handle("download-update", (_event, update: UpdateCheckResult) => downloadUpdate(update))
 ipcMain.handle("install-update", (_event, installerPath: string) => installUpdate(installerPath))
@@ -174,6 +175,7 @@ ipcMain.handle("get-set-songs", handleGetSetSongs);
 ipcMain.handle("get-song-audio", handleGetSongAudio);
 ipcMain.handle("get-osu-home-maps", handleGetOsuHomeMaps);
 ipcMain.handle("get-osu-profile", handleGetOsuProfile);
+ipcMain.handle("get-beatmap-play-ranks", handleGetBeatmapPlayRanks);
 ipcMain.handle("import-collector", handleImportCollector);
 ipcMain.handle("collector-categories", handleCollectorCategories);
 ipcMain.handle("collector-category-collections", handleCollectorCategoryCollections);

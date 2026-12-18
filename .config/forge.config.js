@@ -42,7 +42,10 @@ module.exports = {
     },
     icon: path.join(packageAssetsPath, "osuarc.ico"),
     // The generated full-pool farm index is read on demand by the main process.
-    extraResource: [path.join(__dirname, "..", "src", "assets", "farm-index.json")],
+    extraResource: [
+      path.join(__dirname, "..", "src", "assets", "farm-index.json"),
+      path.join(__dirname, "..", "src", "render", "assets", "osuarc.ico"),
+    ],
   },
   hooks: {
     packageAfterPrune: async (_config, buildPath) => {

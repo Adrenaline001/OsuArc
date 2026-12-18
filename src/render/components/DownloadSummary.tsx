@@ -106,14 +106,14 @@ export const DownloadSummary: React.FC<PropTypes> = ({ status, className, hasVid
     : finished
       ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
       : status.paused
-        ? "border-amber-400/25 bg-amber-400/10 text-amber-200"
+        ? "border-[#FF3D8B]/25 bg-[#FF3D8B]/10 text-pink-200"
         : "border-pink-400/25 bg-pink-500/10 text-white";
   const barBackground = finished && status.failed > 0
     ? "linear-gradient(90deg,#fb7185,#e11d48)"
     : finished
       ? "linear-gradient(90deg,#34d399,#059669)"
       : status.paused
-        ? "linear-gradient(90deg,#fbbf24,#d97706)"
+        ? "linear-gradient(90deg,#FF6FA8,#FF3D8B)"
         : undefined;
 
   return (
@@ -165,7 +165,7 @@ export const DownloadSummary: React.FC<PropTypes> = ({ status, className, hasVid
               type="button"
               disabled={loading}
               onClick={retryFailed}
-              className={`${glassButtonClass} border-amber-400/25 bg-amber-400/[0.06] px-2.5 py-1.5 text-[10px] hover:border-amber-400/45 hover:bg-amber-400/10`}
+              className={`${glassButtonClass} border-[#FF3D8B]/25 bg-[#FF3D8B]/[0.06] px-2.5 py-1.5 text-[10px] hover:border-[#FF3D8B]/45 hover:bg-[#FF3D8B]/10`}
               title={`Retry ${status.failed} failed maps`}
             >
               <IconFrame size="sm"><ReplayIcon /></IconFrame>

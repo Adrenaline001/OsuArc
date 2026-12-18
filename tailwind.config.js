@@ -1,9 +1,21 @@
+const accentShades = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"];
+const themedAccent = { DEFAULT: "rgb(var(--accent-500) / <alpha-value>)" };
+accentShades.forEach((shade) => {
+  themedAccent[shade] = "rgb(var(--accent-500) / <alpha-value>)";
+});
+
+const themedAccentColors = {};
+["cyan", "sky", "blue", "indigo", "purple", "violet", "fuchsia", "pink", "amber", "yellow", "orange"].forEach((color) => {
+  themedAccentColors[color] = themedAccent;
+});
+
 module.exports = {
   content: ["./src/**/*.{ts,tsx,html}"],
   darkMode: "class",
   theme: {
     extend: {
       colors: {
+        ...themedAccentColors,
         monokai: {
           dark: "#0a1022",
           light: "#121a30",

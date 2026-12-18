@@ -257,7 +257,7 @@ export const Downloads = () => {
               <IconFrame size="sm"><PlayArrowIcon /></IconFrame>
               {bulkAction === "resume" ? "Resuming…" : "Resume all"}
             </button>
-            <button type="button" disabled={!counts.failed || !!bulkAction} onClick={() => void runBulkAction("retry")} className={`${glassButtonClass} border-amber-400/25 bg-amber-400/[0.06] hover:border-amber-400/45 hover:bg-amber-400/10`}>
+            <button type="button" disabled={!counts.failed || !!bulkAction} onClick={() => void runBulkAction("retry")} className={`${glassButtonClass} border-[#FF3D8B]/25 bg-[#FF3D8B]/[0.06] hover:border-[#FF3D8B]/45 hover:bg-[#FF3D8B]/10`}>
               <IconFrame size="sm"><ReplayIcon /></IconFrame>
               {bulkAction === "retry" ? "Retrying…" : "Retry failed"}
             </button>

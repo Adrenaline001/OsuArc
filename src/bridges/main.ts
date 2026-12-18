@@ -28,6 +28,7 @@ import {
 } from "./downloads";
 import {
   handleGetAccuracyPp,
+  handleGetBeatmapPlayRanks,
   handleGetBeatmapDetails,
   handleGetBeatmapDetailsBySetIds,
   handleGetBeatmapSetVideos,
@@ -77,6 +78,7 @@ import {
   handleClearCaches,
   handleGetFarmIndex,
   handleGetPlatform,
+  handleIsPackaged,
   handleListenForErrors,
   handleListenForServerDown,
   handleOpenBeatmapFileInOsu,
@@ -114,6 +116,7 @@ export const electronBridge = {
   getAccuracyPp: handleGetAccuracyPp,
   getOsuHomeMaps: handleGetOsuHomeMaps,
   getOsuProfile: handleGetOsuProfile,
+  getBeatmapPlayRanks: handleGetBeatmapPlayRanks,
   saveImage: handleSaveImage,
   downloadSong: handleDownloadSong,
   getSongStatus: handleGetSongStatus,
@@ -131,6 +134,7 @@ export const electronBridge = {
   clearCaches: handleClearCaches,
   getFarmIndex: handleGetFarmIndex,
   getPlatform: handleGetPlatform,
+  isPackaged: handleIsPackaged,
   setWindowSize: handleSetWindowSize,
 
   getVersion: handleGetVersion,
